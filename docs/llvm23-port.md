@@ -118,6 +118,58 @@ layouts remain outside the initial scope.
 
 The compiler patch is limited to ordinary little-endian Linux AArch64 frames;
 it excludes the conflicting Swift async frame context. Native macOS support is
-a separate platform port. Compiler build and instrumented ARM execution are
-pending; stock-Clang ARM compilation of the runtime is source/assembly evidence
-only. Registry lifetime and shutdown behavior are unchanged.
+a separate platform port. Registry lifetime and shutdown behavior are unchanged.
+
+### Executed result
+
+All three shared contracts passed natively in the `ldb-llvm23-arm64` Linux
+container on Apple Silicon. The container kernel is AArch64 Linux 7.0.12;
+all three fixture executables have ELF machine 183 (AArch64). The runner executes
+them directly. The last successful run is `run-00jm6kpe`, with a sampled
+`request_handler` return site, tag 42 and the same worker TID.
+
+The compiler itself is the CloudLab-built x86 executable, invoked through an
+emulation wrapper with `--target=aarch64-linux-gnu`; native GCC 13 supplies the
+uninstrumented objects and native LLVM 18 supplies symbolization. Only compiler
+execution is emulated. The fixture and LDB runtime execution is native ARM.
+Compiler subprocesses also need the packaged x86 loader at
+`/lib64/ld-linux-x86-64.so.2` and its library directory inside the container.
+The first launcher attempt failed before a fixture executed; provisioning those
+paths resolved it without an LDB code change. The retained wrapper has no extra
+frontend-integration flag.
+
+The final three-patch source tree is
+`d5edf6e7bd40f2009c79b8e9d1f94de0d408eea3`; the built compiler embeds preparation
+commit `2ddeb055186192885d88734e060913035016ebd3`. Enabling the AArch64 backend,
+building it, rerunning the shared x86 contracts and packaging the compiler took
+99 seconds. A leaf-function assembly probe also shows the expected 32-byte
+frame, native FP/LR pair, negative metadata offsets and release publication.
+
+| Toolchain and execution target | Result |
+| --- | --- |
+| Retained LLVM 14, Linux x86-64, original contracts | All three pass. |
+| Fresh LLVM 23.1.6, Linux x86-64, original contracts | All three pass; runtime and C fixtures unchanged at checkpoint `d57b93c`. |
+| LLVM 23.1.6, Linux x86-64, shared observers and final runtime | All three pass (`run-mg8jyg3s`). |
+| LLVM 23.1.6, native Linux AArch64, same shared contracts | All three pass (`run-00jm6kpe`). |
+| Retained LLVM 14, Linux x86-64, shared observers and final x86 runtime | All three pass (`run-idh_50hd`), using a separate runtime build. |
+
+Local artifacts are under `build/evidence/llvm23-arm64-native/`, including the
+actual compiler wrapper, platform/tool versions, logs, traces and executables.
+The CloudLab incremental build/reconstruction logs are copied to
+`build/evidence/llvm23-arm64-build/`; shared x86 artifacts are in
+`build/evidence/llvm23-x86-shared/`. The original x86 milestone remains separately
+recorded above. Three-patch reconstruction passes independently.
+
+For a normal source build on a Linux AArch64 machine, no emulation wrapper is
+needed:
+
+```sh
+./scripts/build-llvm.sh -DLLVM_TARGETS_TO_BUILD=AArch64
+make -C runtime
+make test-behavior
+```
+
+For the executed cross-target compiler build on CloudLab, the existing script
+accepted `-DLLVM_TARGETS_TO_BUILD='X86;AArch64'`. No build-script redesign was
+required. This milestone establishes the small optimized contract suite, not
+broader exception, lifetime, TLS-layout or performance guarantees.

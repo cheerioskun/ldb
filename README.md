@@ -7,8 +7,9 @@ are ordinary patch files versioned alongside the runtime and tests.
 `llvm-14` is the tested LLVM 14 reference, including `ARCH_GET_FS` support for
 older x86-64 CPUs and two runtime fixes exposed by the behavior suite. Its three
 contracts also passed on CloudLab on 2026-11-29. `main` carries that completed
-baseline and passes the same three contracts with a freshly built LLVM 23.1.6
-on Linux x86-64. See [the port record](docs/llvm23-port.md).
+baseline and passes the same three contracts with LLVM 23.1.6 on Linux x86-64
+and Linux AArch64. See [the port record](docs/llvm23-port.md) for source pins,
+change justifications and executed evidence.
 
 ## Layout
 
@@ -27,13 +28,14 @@ docs/                development workflow and baseline provenance
 
 ## Prepare and build
 
-Development/build target: Linux x86-64. Setup and Git-tooling tests also work
-on macOS; the LDB runtime itself uses Linux facilities.
+Development/build targets: Linux x86-64 and little-endian Linux AArch64. Setup
+and Git-tooling tests also work on macOS; the LDB runtime uses Linux facilities.
+The x86-64 build is:
 
 ```sh
 git clone https://github.com/cheerioskun/ldb.git
 cd ldb
-git switch llvm-14
+git switch main
 make setup
 make                     # builds the required LLVM tools, then the runtime
 make test-behavior
@@ -43,10 +45,17 @@ Need Git, Python 3.10+, CMake 3.20+, Ninja, and a host C/C++ compiler with its
 C++ development library (Ubuntu: `build-essential`). A full
 compiler build is substantial. `LDB_BUILD_JOBS=2` is the conservative default;
 raise it explicitly if the machine has sufficient memory. Only the X86 target
-is built, with one link job at a time.
+is built by default, with one link job at a time. On Linux AArch64, select its
+backend explicitly, then build the runtime and run the same tests:
+
+```sh
+./scripts/build-llvm.sh -DLLVM_TARGETS_TO_BUILD=AArch64
+make -C runtime
+make test-behavior
+```
 
 Setup initializes the upstream submodule, selects the LLVM/Clang/CMake source
-directories and upstream `third-party` dependencies, applies our patches, and
+directories and upstream `third-party`/`libc` dependencies, applies our patches, and
 installs the project hooks. Re-running
 it preserves local development edits. Build outputs stay under `build/llvm`.
 
@@ -100,13 +109,15 @@ toolchain updates.
 ```sh
 make test-tooling          # small real-Git fixtures; no LLVM download/build
 make check-patches         # replay staged patches in an isolated temporary index
-make test-behavior         # requires the built compiler/runtime; Linux x86-64
+make test-behavior         # requires the built compiler/runtime; supported Linux target
 ```
 
 All three LLVM 14 behavior contracts pass on the Emulab and CloudLab Linux x86-64
-machines, including 10 fresh-process repeats on Emulab. The same unchanged
-contracts pass on CloudLab with LLVM 23.1.6. The 11 Git workflow tests and patch
-reconstruction also pass. GitHub Actions remains disabled at
+machines, including 10 fresh-process repeats on Emulab. The shared contracts
+pass with LLVM 23.1.6 on CloudLab x86-64 and natively in a Linux AArch64 container
+on Apple Silicon. They also pass with the retained LLVM 14 compiler after the
+test-observer refactor. The 11 Git workflow tests and patch reconstruction pass.
+GitHub Actions remains disabled at
 the user's request; the workflow file is retained as a build recipe.
 See [the test guide](tests/README.md) and [baseline evidence](docs/llvm14-baseline.md).
 
@@ -118,7 +129,7 @@ See [the test guide](tests/README.md) and [baseline evidence](docs/llvm14-baseli
 4. Bring the completed baseline into `main` (done by fast-forward, preserving
    the separate test and fix commits).
 5. Upgrade only `main` to LLVM 23; run the same behavioral contracts there (done).
-6. Port the LLVM 23 implementation and shared contracts to Linux AArch64.
+6. Port the LLVM 23 implementation and shared contracts to Linux AArch64 (done).
 
 Keep the shape small: fix demonstrated blockers and required API adaptations;
 record other limitations for later. The first port retains optimized C, frame
