@@ -1,7 +1,7 @@
 {
   "llvm_major": 23,
   "upstream_revision": "5b10d2d74929eae78912771222c9855af97496f4",
-  "sparse_paths": ["llvm", "clang", "cmake", "third-party"],
+  "sparse_paths": ["llvm", "clang", "cmake", "third-party", "libc"],
   "ldb_source": "https://github.com/cheerioskun/llvm14-ldb",
   "ldb_revision": "5ead9a59c0ce7b67ee5d4d0acbc646f582c0fada"
 }

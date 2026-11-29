@@ -32,6 +32,7 @@ at their baseline semantics. The source adaptations are:
 | Add the same LDB frame bytes to the current offset formulas. | Metadata must not overlap program data; preserve LLVM 23's tail-call reserve terms. |
 | Omit the inactive `X86LatencyDebug` machine pass. | Its LLVM 14 implementation returns before doing any transformation. |
 | Omit the LLVM 14 `Signals.h` header workaround. | LLVM 23 already includes the required header. |
+| Include `libc` in the sparse checkout. | LLVM 23 configuration unconditionally requires its common utility headers; the first CloudLab configure failed without them. |
 
 ## Validation
 
@@ -41,6 +42,14 @@ workflow tests and three-patch LLVM 14 reconstruction also passed.
 
 LLVM 23 build and behavior verification are pending. Record the actual build
 commands, source tree and executed results here when complete.
+
+On CloudLab's Git 2.43, the initial partial-clone submodule update attempted a
+lazy fetch of LLVM history before its explicit shallow fetch. Preparation was
+resumed by fetching the exact pin with `--no-tags --depth=1 --filter=blob:none`
+and checking it out with the recorded sparse paths. No tooling source change
+was made. The host Clang 18 also selected an incomplete GCC installation;
+`--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13` selects the installed C++
+headers. These are machine preparation details, not compiler behavior changes.
 
 ## Deferred
 
