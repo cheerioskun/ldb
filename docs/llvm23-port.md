@@ -1,0 +1,54 @@
+# LLVM 23 port
+
+## Scope
+
+First preserve the existing three optimized Linux x86-64 behavior contracts on
+LLVM 23.1.6. Then port to Linux AArch64. Keep each compiler change tied to an
+upstream API/layout change or an observed build/test failure. Avoid expanding
+the supported configuration while establishing this shape.
+
+LLVM 14 remains on `llvm-14`, with a passing CloudLab replay recorded in
+[the baseline evidence](llvm14-baseline.md#cloudlab-replay-2026-11-29).
+`main` fast-forwarded to that completed baseline before changing its toolchain.
+This preserves the individual test and runtime-fix commits.
+
+## Source and patch boundary
+
+Upstream release: `llvmorg-23.1.6`.
+Unmodified upstream pin: `5b10d2d74929eae78912771222c9855af97496f4`.
+The parent Git link and `toolchain.json` identify that same commit. Compiler
+development commits remain local to the submodule; the existing hooks export
+them into `patches/llvm/` for reconstruction.
+
+The intended active delta is the TLS/lifecycle IR pass and x86 frame lowering.
+The reserved TLS region, frame metadata, runtime and three test assertions stay
+at their baseline semantics. The source adaptations are:
+
+| Adaptation | Reason |
+| --- | --- |
+| Keep the New Pass Manager pass and optimized-pipeline placement. | LLVM 23 has removed the old optimizer pass-manager path. |
+| Remove the legacy IR wrapper and registrations. | Their obsolete optimizer integration is not part of the LLVM 23 port. |
+| Retain LLVM 23 push/pop helpers and unwind calculations. | Replacing current frame lowering with old surrounding code would lose upstream behavior. |
+| Add the same LDB frame bytes to the current offset formulas. | Metadata must not overlap program data; preserve LLVM 23's tail-call reserve terms. |
+| Omit the inactive `X86LatencyDebug` machine pass. | Its LLVM 14 implementation returns before doing any transformation. |
+| Omit the LLVM 14 `Signals.h` header workaround. | LLVM 23 already includes the required header. |
+
+## Validation
+
+LLVM 14 replay on CloudLab passed all three unchanged contracts using the
+retained CI-built compiler and a freshly rebuilt runtime. The 11 local Git
+workflow tests and three-patch LLVM 14 reconstruction also passed.
+
+LLVM 23 build and behavior verification are pending. Record the actual build
+commands, source tree and executed results here when complete.
+
+## Deferred
+
+The initial scope remains optimized C, frame pointers, DWARF 3, no LTO/PIE,
+and disabled sibling-call optimization. The known default `-O0` pipeline
+omission of TLS/lifecycle setup is deferred. Exceptions, fibers, arbitrary TLS
+layouts, lossless shutdown and broader runtime concurrency work are separate
+follow-ups unless an observed failure blocks the current contracts.
+
+GitHub Actions stays disabled. Use the existing CMake/Ninja build and local
+checks; no build-system migration is part of this port.

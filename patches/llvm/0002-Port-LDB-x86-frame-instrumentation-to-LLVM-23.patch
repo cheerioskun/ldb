@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hemant Pandey <29029002+cheerioskun@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 16:47:54 -0500
+Subject: [PATCH 2/2] Port LDB x86 frame instrumentation to LLVM 23
+
+---
+ llvm/lib/Target/X86/X86FrameLowering.cpp | 77 ++++++++++++++++++++++--
+ 1 file changed, 73 insertions(+), 4 deletions(-)
+
+diff --git a/llvm/lib/Target/X86/X86FrameLowering.cpp b/llvm/lib/Target/X86/X86FrameLowering.cpp
+index d69a4f79bc60593fa5d322e91b9b8c4189dd36c1..f987ef502b713e7c3cdd3b8042beb4fb52067d05 100644
+--- a/llvm/lib/Target/X86/X86FrameLowering.cpp
++++ b/llvm/lib/Target/X86/X86FrameLowering.cpp
+@@ -75,7 +75,7 @@ getCalleeSavedSpillRC(MCRegister Reg, const X86Subtarget &STI,
+ X86FrameLowering::X86FrameLowering(const X86Subtarget &STI,
+                                    MaybeAlign StackAlignOverride)
+     : TargetFrameLowering(StackGrowsDown, StackAlignOverride.valueOrOne(),
+-                          STI.is64Bit() ? -8 : -4),
++                          STI.is64Bit() ? -24 : -12),
+       STI(STI), TII(*STI.getInstrInfo()), TRI(STI.getRegisterInfo()) {
+   // Cache a bunch of frame-related predicates for this subtarget.
+   SlotSize = TRI->getSlotSize();
+@@ -1848,6 +1848,11 @@ void X86FrameLowering::emitPrologue(MachineFunction &MF,
+     if (TRI->hasStackRealignment(MF) && !IsWin64Prologue)
+       NumBytes = alignTo(NumBytes, MaxAlign);
+ 
++    // LDB: Reserve stack space.
++    BuildMI(MBB, MBBI, DL, TII.get(X86::SUB64ri8), X86::RSP)
++        .addUse(X86::RSP)
++        .addImm(16);
++
+     // Save EBP/RBP into the appropriate stack slot.
+     auto EmitSEHPushFramePtr = [&]() {
+       BuildMI(MBB, MBBI, DL, TII.get(X86::SEH_PushReg))
+@@ -1867,14 +1872,14 @@ void X86FrameLowering::emitPrologue(MachineFunction &MF,
+       assert(StackSize);
+       BuildCFI(MBB, MBBI, DL,
+                MCCFIInstruction::cfiDefCfaOffset(
+-                   nullptr, -2 * stackGrowth + (int)TailCallArgReserveSize),
++                   nullptr, -4 * stackGrowth + (int)TailCallArgReserveSize),
+                MachineInstr::FrameSetup);
+ 
+       // Change the rule for the FramePtr to be an "offset" rule.
+       unsigned DwarfFramePtr = TRI->getDwarfRegNum(MachineFramePtr, true);
+       BuildCFI(MBB, MBBI, DL,
+                MCCFIInstruction::createOffset(nullptr, DwarfFramePtr,
+-                                              2 * stackGrowth -
++                                              4 * stackGrowth -
+                                                   (int)TailCallArgReserveSize),
+                MachineInstr::FrameSetup);
+     }
+@@ -1985,6 +1990,53 @@ void X86FrameLowering::emitPrologue(MachineFunction &MF,
+       MFI.setOffsetAdjustment(-StackSize);
+   }
+ 
++  // LDB: Custom sequence in prologue (update ngen and rbp)
++  // 1. Copy generation number
++  // movq %fs:-344, %r11
++  BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64rm))
++    .addReg(X86::R11)
++    .addReg(0).addImm(1)
++    .addReg(0).addImm(-344)
++    .addReg(X86::FS);
++
++  // 2. Increment __ldb_ngen
++  // incq %fs:-344
++  BuildMI(MBB, MBBI, DL, TII.get(X86::INC64m))
++    .addReg(0).addImm(1)
++    .addReg(0).addImm(-344)
++    .addReg(X86::FS);
++
++  // 3. Put generation number into stack
++  // movq %r11, 16(%rbp)
++  BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64mr))
++    .addReg(X86::RBP).addImm(1)
++    .addReg(0).addImm(16)
++    .addReg(0)
++    .addReg(X86::R11);
++
++  // 4.LDB: Install canary
++  // movq %fs:-216, %r11
++  BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64rm))
++    .addReg(X86::R11)
++    .addReg(0).addImm(1)
++    .addReg(0).addImm(-216)
++    .addReg(X86::FS);
++
++  // movq %r11, 8(%rbp)
++  BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64mr))
++    .addReg(X86::RBP).addImm(1)
++    .addReg(0).addImm(8)
++    .addReg(0)
++    .addReg(X86::R11);
++
++  // 4. update __ldb_rbp
++  // movq %rbp, %fs:-280
++  BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64mr))
++    .addReg(0).addImm(1)
++    .addReg(0).addImm(-280)
++    .addReg(X86::FS)
++    .addReg(X86::RBP);
++
+   // For EH funclets, only allocate enough space for outgoing calls. Save the
+   // NumBytes value that we would've used for the parent frame.
+   unsigned ParentFrameNumBytes = NumBytes;
+@@ -1993,7 +2045,7 @@ void X86FrameLowering::emitPrologue(MachineFunction &MF,
+ 
+   // Skip the callee-saved push instructions.
+   bool PushedRegs = false;
+-  int StackOffset = 2 * stackGrowth;
++  int StackOffset = 4 * stackGrowth;
+   MachineBasicBlock::const_iterator LastCSPush = MBBI;
+   auto IsCSPush = [&](const MachineBasicBlock::iterator &MBBI) {
+     if (MBBI == MBB.end() || !MBBI->getFlag(MachineInstr::FrameSetup))
+@@ -2604,6 +2656,23 @@ void X86FrameLowering::emitEpilogue(MachineFunction &MF,
+             MachineFramePtr)
+         .setMIFlag(MachineInstr::FrameDestroy);
+ 
++    // LDB: custom sequence in epilogue
++    // 2. Destroy reserved space
++    // add $rsp, 16
++    BuildMI(MBB, MBBI, DL, TII.get(X86::ADD64ri8), X86::RSP)
++	    .addUse(X86::RSP)
++	    .addImm(16);
++    --MBBI;
++
++    // 1. Update rbp
++    // movq %rbp, %fs:-280
++    BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64mr))
++      .addReg(0).addImm(1)
++      .addReg(0).addImm(-280)
++      .addReg(X86::FS)
++      .addReg(X86::RBP);
++    --MBBI;
++
+     // We need to reset FP to its untagged state on return. Bit 60 is currently
+     // used to show the presence of an extended frame.
+     if (X86FI->hasSwiftAsyncContext()) {

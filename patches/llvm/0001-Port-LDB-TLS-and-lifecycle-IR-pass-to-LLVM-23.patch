@@ -1,0 +1,226 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hemant Pandey <29029002+cheerioskun@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 16:47:13 -0500
+Subject: [PATCH 1/2] Port LDB TLS and lifecycle IR pass to LLVM 23
+
+---
+ llvm/include/llvm/Transforms/Utils/LDB.h      | 18 ++++
+ .../llvm/Transforms/Utils/ModuleUtils.h       |  3 +
+ llvm/lib/Passes/PassBuilder.cpp               |  1 +
+ llvm/lib/Passes/PassBuilderPipelines.cpp      |  2 +
+ llvm/lib/Passes/PassRegistry.def              |  1 +
+ llvm/lib/Transforms/Utils/CMakeLists.txt      |  1 +
+ llvm/lib/Transforms/Utils/LDB.cpp             | 96 +++++++++++++++++++
+ .../llvm/lib/Transforms/Utils/BUILD.gn        |  1 +
+ 8 files changed, 123 insertions(+)
+ create mode 100644 llvm/include/llvm/Transforms/Utils/LDB.h
+ create mode 100644 llvm/lib/Transforms/Utils/LDB.cpp
+
+diff --git a/llvm/include/llvm/Transforms/Utils/LDB.h b/llvm/include/llvm/Transforms/Utils/LDB.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a61ea8453c3fa81af02d376b4b80f5fadd9555e
+--- /dev/null
++++ b/llvm/include/llvm/Transforms/Utils/LDB.h
+@@ -0,0 +1,18 @@
++//===-- LDB.h - Passes related to Latency Debugger --------*- C++ -*-===//
++
++#ifndef LLVM_TRANSFORMS_UTILS_LDB_H
++#define LLVM_TRANSFORMS_UTILS_LDB_H
++
++#include "llvm/IR/Module.h"
++#include "llvm/IR/PassManager.h"
++
++namespace llvm {
++class LDBTLSPass : public PassInfoMixin<LDBTLSPass> {
++public:
++  LDBTLSPass() = default;
++
++  PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
++};
++} // namespace llvm
++
++#endif // LLVM_TRANSFORMS_UTILS_LDB_H
+diff --git a/llvm/include/llvm/Transforms/Utils/ModuleUtils.h b/llvm/include/llvm/Transforms/Utils/ModuleUtils.h
+index 4036c4e947c75c40741ca4ff76ecbaa857fb44fc..46b521153390077e7945e26ec9e32c8e88402209 100644
+--- a/llvm/include/llvm/Transforms/Utils/ModuleUtils.h
++++ b/llvm/include/llvm/Transforms/Utils/ModuleUtils.h
+@@ -159,6 +159,9 @@ LLVM_ABI bool
+ lowerGlobalIFuncUsersAsGlobalCtor(Module &M,
+                                   ArrayRef<GlobalIFunc *> IFuncsToLower = {});
+ 
++// LDB - declare thread-local global variables and instrument main.
++bool insertLDBGlobals(Module &M);
++
+ } // End llvm namespace
+ 
+ #endif // LLVM_TRANSFORMS_UTILS_MODULEUTILS_H
+diff --git a/llvm/lib/Passes/PassBuilder.cpp b/llvm/lib/Passes/PassBuilder.cpp
+index 48a5108355c32071ce4940b920e9b46b5389f50c..b4898f0f98922ed2808b400aae5bc29ae76813dd 100644
+--- a/llvm/lib/Passes/PassBuilder.cpp
++++ b/llvm/lib/Passes/PassBuilder.cpp
+@@ -376,6 +376,7 @@
+ #include "llvm/Transforms/Utils/IRNormalizer.h"
+ #include "llvm/Transforms/Utils/InjectTLIMappings.h"
+ #include "llvm/Transforms/Utils/InstructionNamer.h"
++#include "llvm/Transforms/Utils/LDB.h"
+ #include "llvm/Transforms/Utils/LibCallsShrinkWrap.h"
+ #include "llvm/Transforms/Utils/LoopSimplify.h"
+ #include "llvm/Transforms/Utils/LoopVersioning.h"
+diff --git a/llvm/lib/Passes/PassBuilderPipelines.cpp b/llvm/lib/Passes/PassBuilderPipelines.cpp
+index 5de45e5668fb92fa2df37ddfa1bc8ac851ef4dd5..67950dbfc22966adc29b5cab0150821d838275f0 100644
+--- a/llvm/lib/Passes/PassBuilderPipelines.cpp
++++ b/llvm/lib/Passes/PassBuilderPipelines.cpp
+@@ -146,6 +146,7 @@
+ #include "llvm/Transforms/Utils/EntryExitInstrumenter.h"
+ #include "llvm/Transforms/Utils/ExtraPassManager.h"
+ #include "llvm/Transforms/Utils/InjectTLIMappings.h"
++#include "llvm/Transforms/Utils/LDB.h"
+ #include "llvm/Transforms/Utils/LibCallsShrinkWrap.h"
+ #include "llvm/Transforms/Utils/LowerCommentStringPass.h"
+ #include "llvm/Transforms/Utils/Mem2Reg.h"
+@@ -1813,6 +1814,7 @@ PassBuilder::buildPerModuleDefaultPipeline(OptimizationLevel Level,
+     addRequiredLTOPreLinkPasses(MPM);
+ 
+   instructionCountersPass(MPM, /* IsPreOptimization */ false);
++  MPM.addPass(LDBTLSPass());
+   return MPM;
+ }
+ 
+diff --git a/llvm/lib/Passes/PassRegistry.def b/llvm/lib/Passes/PassRegistry.def
+index ec5657d3208e9bac5993d24e0ec31f3723b49774..09835b6bd54b5831cc1994feaad06613252ff242 100644
+--- a/llvm/lib/Passes/PassRegistry.def
++++ b/llvm/lib/Passes/PassRegistry.def
+@@ -160,6 +160,7 @@ MODULE_PASS("print<reg-usage>", PhysicalRegisterUsageInfoPrinterPass(errs()))
+ MODULE_PASS("prof-verify", ProfileVerifierPass())
+ MODULE_PASS("pseudo-probe", SampleProfileProbePass(TM))
+ MODULE_PASS("pseudo-probe-update", PseudoProbeUpdatePass())
++MODULE_PASS("ldb-tls-globals", LDBTLSPass())
+ MODULE_PASS("recompute-globalsaa", RecomputeGlobalsAAPass())
+ MODULE_PASS("rel-lookup-table-converter", RelLookupTableConverterPass())
+ MODULE_PASS("rewrite-statepoints-for-gc", RewriteStatepointsForGC())
+diff --git a/llvm/lib/Transforms/Utils/CMakeLists.txt b/llvm/lib/Transforms/Utils/CMakeLists.txt
+index 68f48b757eb6d7a93266dcb54db385c1e2ba9a92..63c8453a0589697725f5a3de68eb6821ee034ac8 100644
+--- a/llvm/lib/Transforms/Utils/CMakeLists.txt
++++ b/llvm/lib/Transforms/Utils/CMakeLists.txt
+@@ -43,6 +43,7 @@ add_llvm_component_library(LLVMTransformUtils
+   IRNormalizer.cpp
+   KCFIHash.cpp
+   LCSSA.cpp
++  LDB.cpp
+   LibCallsShrinkWrap.cpp
+   Local.cpp
+   LoopConstrainer.cpp
+diff --git a/llvm/lib/Transforms/Utils/LDB.cpp b/llvm/lib/Transforms/Utils/LDB.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..88a8f3612ff8f5e5e989b29ee64adf3d9fd085cd
+--- /dev/null
++++ b/llvm/lib/Transforms/Utils/LDB.cpp
+@@ -0,0 +1,96 @@
++//===- LDB.cpp - LDB Support: Declare required global variables --------===//
++
++#include "llvm/Transforms/Utils/LDB.h"
++#include "llvm/ADT/SmallString.h"
++#include "llvm/IR/Module.h"
++#include "llvm/IR/Instructions.h"
++#include "llvm/Support/MD5.h"
++#include "llvm/Transforms/Utils/ModuleUtils.h"
++
++using namespace llvm;
++
++// Declare thread-local global variable for LDB
++bool llvm::insertLDBGlobals(Module &M) {
++  if (!M.getFunction("main"))
++    return false;
++
++  // allocate tls (400 bytes = 8 bytes * 50)
++  // for safety let's reserve 25 byte
++
++  // offset           contents
++  // -400       [padding]
++  // -352       [padding]
++  // -344       [generation number (8 bytes)]
++  // -336       [padding]
++  //  ...       [padding]
++  // -288       [padding]
++  // -280       [most recent RBP (8 bytes)]
++  // -272       [padding]
++  //  ...       [padding]
++  // -224       [padding]
++  // -216       [canary (8 bytes)]
++  // -208       [thread local index (8 bytes)]
++  // -200       [Reserved for safety]
++  //  ...       [Reserved for safety]
++  //   -8       [Reserved for safety]
++
++  Type *ArrTy = ArrayType::get(Type::getInt64Ty(M.getContext()), 50);
++  M.getOrInsertGlobal("__ldb_reserved", ArrTy, [&] {
++    GlobalVariable *g =
++      new GlobalVariable(M, ArrTy, false, GlobalVariable::ExternalLinkage,
++       nullptr, "__ldb_reserved", nullptr,
++       GlobalVariable::GeneralDynamicTLSModel);
++      g->setInitializer(Constant::getNullValue(ArrTy));
++      g->setDSOLocal(true);
++      g->setAlignment(llvm::Align(8));
++      return g;
++  });
++
++  // Instrument main function
++  // setup hooks
++  auto &Context = M.getContext();
++  Type* voidTy = Type::getVoidTy(Context);
++  FunctionType* funcTy = FunctionType::get(voidTy, false);
++  Function::Create(funcTy, llvm::GlobalVariable::ExternalLinkage)->setName("__ldbInit");
++  Function::Create(funcTy, llvm::GlobalVariable::ExternalLinkage)->setName("__ldbExit");
++
++  // Loop through all of the functions in the module
++  Module::FunctionListType &functions = M.getFunctionList();
++  for(Module::FunctionListType::iterator FI = functions.begin(), FE = functions.end();
++      FI != FE; ++FI) {
++    // Ignore the instrumented function
++    if (FI->getName() == "__ldbInit" || FI->getName() == "__ldbExit")
++      continue;
++
++    // Instrument main function
++    if (FI->getName() == "main") {
++      FunctionCallee hook_init = M.getOrInsertFunction("__ldbInit", funcTy);
++      FunctionCallee hook_exit = M.getOrInsertFunction("__ldbExit", funcTy);
++
++      // instrument init function
++      BasicBlock *BB = &(*FI).front();
++      Instruction *I = &BB->front();
++
++      CallInst::Create(hook_init)->insertBefore(I->getIterator());
++
++      // instrument exit function
++      for (BasicBlock &bb : *FI) {
++        for (Instruction &i : bb) {
++          if (i.getOpcode() == Instruction::Ret) {
++            CallInst::Create(hook_exit)->insertBefore(i.getIterator());
++          }
++        }
++      }
++
++    }
++  }
++
++  return true;
++}
++
++PreservedAnalyses LDBTLSPass::run(Module &M, ModuleAnalysisManager &AM) {
++  if (!insertLDBGlobals(M))
++    return PreservedAnalyses::all();
++
++  return PreservedAnalyses::none();
++}
+diff --git a/llvm/utils/gn/secondary/llvm/lib/Transforms/Utils/BUILD.gn b/llvm/utils/gn/secondary/llvm/lib/Transforms/Utils/BUILD.gn
+index 2a2e0f4ff84306f3decfb7ef42c25ed4a3c1375c..e3fbdb24cf4deecdf20c9a4f3c1fd6ec76126b6b 100644
+--- a/llvm/utils/gn/secondary/llvm/lib/Transforms/Utils/BUILD.gn
++++ b/llvm/utils/gn/secondary/llvm/lib/Transforms/Utils/BUILD.gn
+@@ -51,6 +51,7 @@ static_library("Utils") {
+     "IntegerDivision.cpp",
+     "KCFIHash.cpp",
+     "LCSSA.cpp",
++    "LDB.cpp",
+     "LibCallsShrinkWrap.cpp",
+     "Local.cpp",
+     "LoopConstrainer.cpp",

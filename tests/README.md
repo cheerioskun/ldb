@@ -51,5 +51,7 @@ Runtime tests must run serially. The runner claims fixed shared-memory key
 401916 exclusively and removes only its own segment afterward. It refuses to
 reuse an existing segment. Failures retain their artifacts for inspection.
 
-Keep shared test changes separate from baseline fixes. Work stops at the LLVM
-14 milestone for collaborative review before any cherry-pick or LLVM 23 port.
+Keep shared test changes separate from baseline fixes. The completed LLVM 14
+baseline is now carried into `main` for the LLVM 23 x86 port. Preserve the
+existing optimized assertions while adapting the compiler; `-O0` and unrelated
+edge cases remain deferred.
