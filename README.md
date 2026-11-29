@@ -11,6 +11,10 @@ baseline and passes the same three contracts with native LLVM 23.1.6 compilers
 on Linux x86-64 and Linux AArch64. See [the port record](docs/llvm23-port.md) for
 source pins, change justifications and executed evidence.
 
+The unchanged C++ demo also passed a complete LLVM 23 x86-64 capture → existing
+OTel exporter → SigNoz storage check. Only eight selected requests (21 spans)
+were uploaded. See [the example and interpretation](docs/llvm23-example-e2e.md).
+
 ## Layout
 
 ```text
