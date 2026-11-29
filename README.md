@@ -7,8 +7,8 @@ are ordinary patch files versioned alongside the runtime and tests.
 `llvm-14` is the tested LLVM 14 reference, including `ARCH_GET_FS` support for
 older x86-64 CPUs and two runtime fixes exposed by the behavior suite. Its three
 contracts also passed on CloudLab on 2026-11-29. `main` carries that completed
-baseline and is being upgraded to LLVM 23.1.6, preserving the optimized x86-64
-test scope. See [the port record](docs/llvm23-port.md).
+baseline and passes the same three contracts with a freshly built LLVM 23.1.6
+on Linux x86-64. See [the port record](docs/llvm23-port.md).
 
 ## Layout
 
@@ -104,8 +104,9 @@ make test-behavior         # requires the built compiler/runtime; Linux x86-64
 ```
 
 All three LLVM 14 behavior contracts pass on the Emulab and CloudLab Linux x86-64
-machines, including 10 fresh-process repeats on Emulab. The 11 Git workflow
-tests and patch reconstruction also pass. GitHub Actions remains disabled at
+machines, including 10 fresh-process repeats on Emulab. The same unchanged
+contracts pass on CloudLab with LLVM 23.1.6. The 11 Git workflow tests and patch
+reconstruction also pass. GitHub Actions remains disabled at
 the user's request; the workflow file is retained as a build recipe.
 See [the test guide](tests/README.md) and [baseline evidence](docs/llvm14-baseline.md).
 
@@ -116,7 +117,7 @@ See [the test guide](tests/README.md) and [baseline evidence](docs/llvm14-baseli
 3. Keep shared tests/tooling in commits separate from LLVM 14/runtime fixes.
 4. Bring the completed baseline into `main` (done by fast-forward, preserving
    the separate test and fix commits).
-5. Upgrade only `main` to LLVM 23; run the same behavioral contracts there.
+5. Upgrade only `main` to LLVM 23; run the same behavioral contracts there (done).
 6. Port the LLVM 23 implementation and shared contracts to Linux AArch64.
 
 Keep the shape small: fix demonstrated blockers and required API adaptations;
