@@ -90,3 +90,34 @@ follow-ups unless an observed failure blocks the current contracts.
 
 GitHub Actions stays disabled. Use the existing CMake/Ninja build and local
 checks; no build-system migration is part of this port.
+
+## Linux AArch64
+
+The third compiler patch extends normal AArch64 frame lowering. It preserves
+the native saved FP/LR pair at FP+0/+8 and reserves one 16-byte callee-save
+object for the canary at FP-16 and generation at FP-8. Existing spill/CFI
+accounting includes the object; there is no replacement unwinder or shadow
+stack. X16/X17 supply ordinary C scratch registers, with the existing
+shrink-wrap availability check extended for those clobbers.
+
+| Change | Required reason |
+| --- | --- |
+| Add and account for the 16-byte frame object. | Metadata must survive locals/callee saves while preserving the native FP/LR pair. |
+| Emit ARM TLS loads and release-publish the frame pointer. | x86 FS instructions do not exist on AArch64; metadata must precede publication. |
+| Use ARM TLS, x29, counter and relax helpers in the runtime. | The previous helpers used x86 registers and instructions. |
+| Select frame offsets in the monitor and root initialization. | Writing x86's FP+8 canary on ARM would corrupt the saved LR. |
+| Acquire published frames and use release/acquire event-ring publication. | ARM permits memory reorderings that the previous compiler-only barriers do not prevent. |
+| Put target observations in an independent test header. | Keep the same assertions while reading each target's actual frame contract. |
+| Request leaf frame pointers explicitly. | On AArch64 the existing flag alone permits leaf-frame omission. |
+
+Native GCC/Clang 18 probes in Linux AArch64 verified that the existing 400-byte
+TLS reservation starts at TP+16 in both main and pthread workers. The compiler
+and runtime retain its existing array indices: generation/top/canary/index at
+TP+72/+136/+200/+208. The independent hooks check this layout. Arbitrary TLS
+layouts remain outside the initial scope.
+
+The compiler patch is limited to ordinary little-endian Linux AArch64 frames;
+it excludes the conflicting Swift async frame context. Native macOS support is
+a separate platform port. Compiler build and instrumented ARM execution are
+pending; stock-Clang ARM compilation of the runtime is source/assembly evidence
+only. Registry lifetime and shutdown behavior are unchanged.

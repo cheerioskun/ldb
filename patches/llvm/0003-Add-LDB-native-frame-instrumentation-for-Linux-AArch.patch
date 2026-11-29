@@ -1,0 +1,226 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hemant Pandey <29029002+cheerioskun@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 17:14:58 -0500
+Subject: [PATCH 3/3] Add LDB native frame instrumentation for Linux AArch64
+
+Keep the native FP/LR pair and reserve 16 bytes immediately below FP for the canary and invocation generation. Include that object in callee-save allocation, spill offsets, and cached-size validation so existing frame and CFI calculations remain consistent.
+
+Use X16/X17 with the shrink-wrapped prologue availability check, and release-publish initialized frames and their saved callers through the existing reserved TLS layout. Limit the initial implementation to Linux AArch64 frames without the conflicting Swift async context.
+---
+ .../Target/AArch64/AArch64FrameLowering.cpp   | 102 +++++++++++++++++-
+ .../AArch64/AArch64MachineFunctionInfo.h      |  12 +++
+ 2 files changed, 111 insertions(+), 3 deletions(-)
+
+diff --git a/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp b/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp
+index c2a0ab9cc09cad8c29e7d7767df1a21eab0f960c..b2eb12ca2d7bd2033774df8c391b70569e195374 100644
+--- a/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp
++++ b/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp
+@@ -222,6 +222,7 @@
+ #include "AArch64Subtarget.h"
+ #include "MCTargetDesc/AArch64AddressingModes.h"
+ #include "MCTargetDesc/AArch64MCTargetDesc.h"
++#include "Utils/AArch64BaseInfo.h"
+ #include "llvm/ADT/ScopeExit.h"
+ #include "llvm/ADT/SmallVector.h"
+ #include "llvm/Analysis/ValueTracking.h"
+@@ -266,6 +267,19 @@ using namespace llvm;
+ 
+ #define DEBUG_TYPE "frame-info"
+ 
++// LDB retains the existing reserved TLS array layout. In the supported Linux
++// AArch64 executable, __ldb_reserved starts at TP + 16; the contract hooks
++// validate that these locations lie inside its 400-byte reservation.
++static constexpr unsigned LDBGenerationOffset = 72;
++static constexpr unsigned LDBFramePointerOffset = 136;
++static constexpr unsigned LDBCanaryOffset = 200;
++
++static bool useLDBFrames(const MachineFunction &MF) {
++  const Triple &TT = MF.getTarget().getTargetTriple();
++  return TT.getArch() == Triple::aarch64 && TT.isOSLinux() &&
++         !MF.getInfo<AArch64FunctionInfo>()->hasSwiftAsyncContext();
++}
++
+ static cl::opt<bool> EnableRedZone("aarch64-redzone",
+                                    cl::desc("enable use of redzone on AArch64"),
+                                    cl::init(false), cl::Hidden);
+@@ -957,13 +971,13 @@ bool AArch64FrameLowering::canUseAsPrologue(
+   const AArch64TargetLowering *TLI = Subtarget.getTargetLowering();
+   const AArch64FunctionInfo *AFI = MF->getInfo<AArch64FunctionInfo>();
+ 
+-  if (AFI->hasSwiftAsyncContext()) {
++  if (AFI->hasSwiftAsyncContext() || (useLDBFrames(*MF) && hasFP(*MF))) {
+     const AArch64RegisterInfo &TRI = *Subtarget.getRegisterInfo();
+     const MachineRegisterInfo &MRI = MF->getRegInfo();
+     LivePhysRegs LiveRegs(TRI);
+     getLiveRegsForEntryMBB(LiveRegs, MBB);
+-    // The StoreSwiftAsyncContext clobbers X16 and X17. Make sure they are
+-    // available.
++    // Swift context storage and LDB instrumentation clobber X16 and X17.
++    // Make sure they are available at a shrink-wrapped prologue.
+     if (!LiveRegs.available(MRI, AArch64::X16) ||
+         !LiveRegs.available(MRI, AArch64::X17))
+       return false;
+@@ -1229,16 +1243,85 @@ void AArch64FrameLowering::emitPacRetPlusLeafHardening(
+   }
+ }
+ 
++static void emitLDBPrologue(MachineFunction &MF, MachineBasicBlock &MBB) {
++  const auto &TII = *MF.getSubtarget<AArch64Subtarget>().getInstrInfo();
++  auto I = MBB.begin();
++  while (I != MBB.end() && I->getFlag(MachineInstr::FrameSetup))
++    ++I;
++  DebugLoc DL;
++
++  BuildMI(MBB, I, DL, TII.get(AArch64::MRS), AArch64::X16)
++      .addImm(AArch64SysReg::TPIDR_EL0)
++      .setMIFlag(MachineInstr::FrameSetup);
++  BuildMI(MBB, I, DL, TII.get(AArch64::LDRXui), AArch64::X17)
++      .addReg(AArch64::X16).addImm(LDBGenerationOffset / 8)
++      .setMIFlag(MachineInstr::FrameSetup);
++  BuildMI(MBB, I, DL, TII.get(AArch64::STURXi))
++      .addReg(AArch64::X17).addReg(AArch64::FP).addImm(-8)
++      .setMIFlag(MachineInstr::FrameSetup);
++  BuildMI(MBB, I, DL, TII.get(AArch64::ADDXri), AArch64::X17)
++      .addReg(AArch64::X17).addImm(1).addImm(0)
++      .setMIFlag(MachineInstr::FrameSetup);
++  BuildMI(MBB, I, DL, TII.get(AArch64::STRXui))
++      .addReg(AArch64::X17).addReg(AArch64::X16)
++      .addImm(LDBGenerationOffset / 8)
++      .setMIFlag(MachineInstr::FrameSetup);
++  BuildMI(MBB, I, DL, TII.get(AArch64::LDRXui), AArch64::X17)
++      .addReg(AArch64::X16).addImm(LDBCanaryOffset / 8)
++      .setMIFlag(MachineInstr::FrameSetup);
++  BuildMI(MBB, I, DL, TII.get(AArch64::STURXi))
++      .addReg(AArch64::X17).addReg(AArch64::FP).addImm(-16)
++      .setMIFlag(MachineInstr::FrameSetup);
++  BuildMI(MBB, I, DL, TII.get(AArch64::ADDXri), AArch64::X16)
++      .addReg(AArch64::X16).addImm(LDBFramePointerOffset).addImm(0)
++      .setMIFlag(MachineInstr::FrameSetup);
++  // Pair with the monitor's acquire load before it reads frame metadata.
++  BuildMI(MBB, I, DL, TII.get(AArch64::STLRX))
++      .addReg(AArch64::FP).addReg(AArch64::X16)
++      .setMIFlag(MachineInstr::FrameSetup);
++}
++
++static void emitLDBEpilogue(MachineFunction &MF, MachineBasicBlock &MBB) {
++  const auto &TII = *MF.getSubtarget<AArch64Subtarget>().getInstrInfo();
++  auto I = MBB.getFirstTerminator();
++  while (I != MBB.begin()) {
++    auto Prev = std::prev(I);
++    if (!Prev->getFlag(MachineInstr::FrameDestroy) && !Prev->isDebugInstr() &&
++        !Prev->isCFIInstruction())
++      break;
++    I = Prev;
++  }
++  DebugLoc DL;
++
++  // Publish the saved caller before restoring FP or releasing this frame.
++  BuildMI(MBB, I, DL, TII.get(AArch64::MRS), AArch64::X16)
++      .addImm(AArch64SysReg::TPIDR_EL0)
++      .setMIFlag(MachineInstr::FrameDestroy);
++  BuildMI(MBB, I, DL, TII.get(AArch64::LDRXui), AArch64::X17)
++      .addReg(AArch64::FP).addImm(0)
++      .setMIFlag(MachineInstr::FrameDestroy);
++  BuildMI(MBB, I, DL, TII.get(AArch64::ADDXri), AArch64::X16)
++      .addReg(AArch64::X16).addImm(LDBFramePointerOffset).addImm(0)
++      .setMIFlag(MachineInstr::FrameDestroy);
++  BuildMI(MBB, I, DL, TII.get(AArch64::STLRX))
++      .addReg(AArch64::X17).addReg(AArch64::X16)
++      .setMIFlag(MachineInstr::FrameDestroy);
++}
++
+ void AArch64FrameLowering::emitPrologue(MachineFunction &MF,
+                                         MachineBasicBlock &MBB) const {
+   AArch64PrologueEmitter PrologueEmitter(MF, MBB, *this);
+   PrologueEmitter.emitPrologue();
++  if (useLDBFrames(MF) && hasFP(MF))
++    emitLDBPrologue(MF, MBB);
+ }
+ 
+ void AArch64FrameLowering::emitEpilogue(MachineFunction &MF,
+                                         MachineBasicBlock &MBB) const {
+   AArch64EpilogueEmitter EpilogueEmitter(MF, MBB, *this);
+   EpilogueEmitter.emitEpilogue();
++  if (useLDBFrames(MF) && hasFP(MF))
++    emitLDBEpilogue(MF, MBB);
+ }
+ 
+ bool AArch64FrameLowering::enableCFIFixup(const MachineFunction &MF) const {
+@@ -1897,6 +1980,10 @@ void computeCalleeSaveRegisterPairs(const AArch64FrameLowering &AFL,
+          (IsWindows && RPI.Reg2 == AArch64::LR)))
+       ByteOffset += StackFillDir * 8;
+ 
++    // Keep the native FP/LR pair and reserve canary/generation below it.
++    if (NeedsFrameRecord && useLDBFrames(MF) && RPI.Reg2 == AArch64::FP)
++      ByteOffset -= 16;
++
+     // Round up size of non-pair to pair size if we need to pad the
+     // callee-save area to ensure 16-byte alignment.
+     if (NeedGapToAlignStack && !IsWindows && !RPI.isScalable() &&
+@@ -1923,6 +2010,8 @@ void computeCalleeSaveRegisterPairs(const AArch64FrameLowering &AFL,
+         ((!IsWindows && RPI.Reg2 == AArch64::FP) ||
+          (IsWindows && RPI.Reg2 == AArch64::LR)))
+       Offset += 8;
++    if (NeedsFrameRecord && useLDBFrames(MF) && RPI.Reg2 == AArch64::FP)
++      Offset += 16;
+     RPI.Offset = Offset / Scale;
+ 
+     assert((!RPI.isPaired() ||
+@@ -2777,6 +2866,8 @@ void AArch64FrameLowering::determineCalleeSaves(MachineFunction &MF,
+   // directly before FP.
+   if (hasFP(MF) && AFI->hasSwiftAsyncContext())
+     CSStackSize += 8;
++  if (hasFP(MF) && useLDBFrames(MF))
++    CSStackSize += 16;
+ 
+   uint64_t AlignedCSStackSize = alignTo(CSStackSize, 16);
+   LLVM_DEBUG(dbgs() << "Estimated stack frame size: "
+@@ -2856,6 +2947,11 @@ bool AArch64FrameLowering::assignCalleeSavedSpillSlots(
+       AFI->setSwiftAsyncContextFrameIdx(FrameIdx);
+       MFI.setIsCalleeSavedObjectIndex(FrameIdx, true);
+     }
++    if (hasFP(MF) && useLDBFrames(MF) && Reg == AArch64::FP) {
++      FrameIdx = MFI.CreateStackObject(16, Align(8), true);
++      AFI->setLDBFrameIndex(FrameIdx);
++      MFI.setIsCalleeSavedObjectIndex(FrameIdx, true);
++    }
+     LastReg = Reg;
+   }
+ 
+diff --git a/llvm/lib/Target/AArch64/AArch64MachineFunctionInfo.h b/llvm/lib/Target/AArch64/AArch64MachineFunctionInfo.h
+index 60a5a978bb09af67fec2ed3e4d540034f8f9605c..1e710ee211a3f607bc015129d34ee3a8282ca639 100644
+--- a/llvm/lib/Target/AArch64/AArch64MachineFunctionInfo.h
++++ b/llvm/lib/Target/AArch64/AArch64MachineFunctionInfo.h
+@@ -174,6 +174,9 @@ class AArch64FunctionInfo final : public MachineFunctionInfo {
+   // CalleeSavedStackSize) to the address of the frame record.
+   int CalleeSaveBaseToFrameRecordOffset = 0;
+ 
++  // Canary/generation area directly below the native FP/LR frame record.
++  std::optional<int> LDBFrameIndex;
++
+   /// SignCondition controls when PAC-RET protection should be used.
+   SignReturnAddress SignCondition = SignReturnAddress::None;
+ 
+@@ -373,6 +376,13 @@ public:
+         MaxOffset = std::max<int64_t>(Offset + ObjSize, MaxOffset);
+       }
+ 
++      if (LDBFrameIndex) {
++        int64_t Offset = MFI.getObjectOffset(*LDBFrameIndex);
++        int64_t ObjSize = MFI.getObjectSize(*LDBFrameIndex);
++        MinOffset = std::min<int64_t>(Offset, MinOffset);
++        MaxOffset = std::max<int64_t>(Offset + ObjSize, MaxOffset);
++      }
++
+       if (StackHazardCSRSlotIndex != std::numeric_limits<int>::max()) {
+         int64_t Offset = MFI.getObjectOffset(StackHazardCSRSlotIndex);
+         int64_t ObjSize = MFI.getObjectSize(StackHazardCSRSlotIndex);
+@@ -561,6 +571,8 @@ public:
+     CalleeSaveBaseToFrameRecordOffset = Offset;
+   }
+ 
++  void setLDBFrameIndex(int Index) { LDBFrameIndex = Index; }
++
+   static bool shouldSignReturnAddress(SignReturnAddress Condition,
+                                       bool IsLRSpilled);
+ 
