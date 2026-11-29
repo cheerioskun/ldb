@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 EVENT = struct.Struct("<IIIIQQQ")  # type, seconds, nanoseconds, tid, arg1..3
 FLAGS = ["-O3", "-g", "-gdwarf-3", "-fno-omit-frame-pointer",
-         "-fno-optimize-sibling-calls", "-fno-pie"]
+         "-mno-omit-leaf-frame-pointer", "-fno-optimize-sibling-calls", "-fno-pie"]
 
 
 def run(args, **kwargs):

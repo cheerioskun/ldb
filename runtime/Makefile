@@ -4,7 +4,7 @@ CC = $(LLVM_BUILD)/bin/clang
 GCC = /usr/bin/gcc
 AR = /usr/bin/ar
 
-LDB_CFLAGS = -O3 -g -fdebug-default-version=3 -fno-omit-frame-pointer -I./include
+LDB_CFLAGS = -O3 -g -fdebug-default-version=3 -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -I./include
 
 all: libshim.so libldb.a
 
@@ -18,7 +18,7 @@ libshim.so: shim.o event.o
 	$(CC) -shared -lpthread -ldl -o $@ $^
 
 shim.o: shim.c
-	$(CC) -O1 -g -fdebug-default-version=3 -fno-omit-frame-pointer -fPIC -o $@ -c $<
+	$(CC) -O1 -g -fdebug-default-version=3 -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fPIC -o $@ -c $<
 
 hook.o: hook.c
 	$(CC) $(LDB_CFLAGS) -o $@ -c $<
