@@ -20,14 +20,6 @@ typedef struct {
   void *param;
 } pthread_param_t;
 
-static inline __attribute__((always_inline)) uint64_t get_ngen() {
-  uint64_t ngen;
-
-  asm volatile ("movq %%fs:-344, %0 \n\t" : "=r"(ngen) :: "memory");
-
-  return ngen;
-}
-
 static inline int get_tidx() {
   // find reusable slot
   if (ldb_shared->ldb_nthread != ldb_shared->ldb_max_idx) {
@@ -101,9 +93,9 @@ void *__ldb_thread_start(void *arg) {
   char *rbp = get_rbp(); // root frame of this interposed thread entry
 
   // set ngen to 0
-  *((uint64_t *)(rbp + 16)) = 0;
+  ((uint64_t *)rbp)[LDB_FRAME_GENERATION_WORD] = 0;
   // set canary and tag
-  *((uint64_t *)(rbp + 8)) = (uint64_t)LDB_CANARY << 32;
+  ((uint64_t *)rbp)[LDB_FRAME_CANARY_WORD] = (uint64_t)LDB_CANARY << 32;
   // Preserve the native pthread caller's saved RBP for its return path.
 
   char *fsbase = rdfsbase();

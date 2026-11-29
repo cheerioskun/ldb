@@ -18,8 +18,8 @@ void __ldbInit(void) {
   char *rbp = get_rbp(); // this is rbp of __ldbInit()
   rbp = (char *)(*((uint64_t *)rbp)); // this is rbp of main()
 
-  *((uint64_t *)(rbp + 16)) = 0;
-  *((uint64_t *)(rbp + 8)) = (uint64_t)LDB_CANARY << 32;
+  ((uint64_t *)rbp)[LDB_FRAME_GENERATION_WORD] = 0;
+  ((uint64_t *)rbp)[LDB_FRAME_CANARY_WORD] = (uint64_t)LDB_CANARY << 32;
   // Preserve the native caller's saved RBP. The monitor stops at stackbase.
 
   // attach shared memory

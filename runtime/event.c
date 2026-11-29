@@ -9,9 +9,7 @@ void event_record(ldb_event_buffer_t *ebuf, int event_type, struct timespec ts,
     return;
 
   int tail = ebuf->tail;
-  barrier();
-  
-  if (tail >= ebuf->head + LDB_EVENT_BUF_SIZE) {
+  if (tail >= __atomic_load_n(&ebuf->head, __ATOMIC_ACQUIRE) + LDB_EVENT_BUF_SIZE) {
     //fprintf(stderr, "[%d] WARNING: event buffer full: event ignored\n", syscall(SYS_gettid));
     ebuf->nignored++;
     return;
@@ -27,9 +25,8 @@ void event_record(ldb_event_buffer_t *ebuf, int event_type, struct timespec ts,
   e->arg2 = arg2;
   e->arg3 = arg3;
 
-  barrier();
-
-  ebuf->tail = tail + 1;
+  /* Publish the complete record before the logger can observe its tail. */
+  __atomic_store_n(&ebuf->tail, tail + 1, __ATOMIC_RELEASE);
 }
 
 inline void event_record_now(int event_type, uint64_t arg1, uint64_t arg2, uint64_t arg3) {

@@ -60,13 +60,13 @@ static int scan_stack(struct thread *th, uint64_t *rbp, struct stack_sample *sar
       return -1; 
     }
 
-    uint64_t canary_and_tag = *(rbp + 1);
+    uint64_t canary_and_tag = rbp[LDB_FRAME_CANARY_WORD];
     uint32_t canary = (uint32_t)(canary_and_tag >> 32);
     if (canary != LDB_CANARY) {
       return -1;
     }
-    sarr->gen = *(rbp + 2);
-    sarr->rip = *(rbp + 3);
+    sarr->gen = rbp[LDB_FRAME_GENERATION_WORD];
+    sarr->rip = rbp[LDB_FRAME_PC_WORD];
     sarr->rbp = (uint64_t)rbp;
     sarr++;
     frames++;
@@ -115,7 +115,7 @@ static void scan_thread(struct thread *th) {
 
   // Skip if a modification wasn't detected (to avoid probe effects)
   uint64_t gen = ACCESS_ONCE(th->tls->gen);
-  uint64_t rbp = ACCESS_ONCE(th->tls->rbp);
+  uint64_t rbp = __atomic_load_n(&th->tls->rbp, __ATOMIC_ACQUIRE);
   if (gen == th->last_gen) {
     return;
   }
@@ -126,7 +126,7 @@ static void scan_thread(struct thread *th) {
   // Scan the stack and gather frames 
   frames = scan_stack(th, (uint64_t *)rbp, tmp);
   uint64_t end_gen = ACCESS_ONCE(th->tls->gen);
-  uint64_t end_rbp = ACCESS_ONCE(th->tls->rbp);
+  uint64_t end_rbp = __atomic_load_n(&th->tls->rbp, __ATOMIC_ACQUIRE);
   if (frames < 0 || end_gen != gen || end_rbp != rbp) {
     if (!th->last_ts_set) {
       th->last_ts_set = true;
@@ -193,7 +193,7 @@ void *monitor_main(void *arg) {
       // initialize per-thread state
       th->thread_id = ldb_shared->ldb_thread_infos[i].id;
       uint64_t *tmp = (uint64_t *)ldb_shared->ldb_thread_infos[i].fsbase;
-      th->tls = (struct tls_shared_region *)(tmp - 43);
+      th->tls = (struct tls_shared_region *)((char *)tmp + LDB_TLS_GENERATION_OFFSET);
       th->stack_base = (uint64_t *)ldb_shared->ldb_thread_infos[i].stackbase;
       th->stack_bottom = (uint64_t *)ldb_shared->ldb_thread_infos[i].stackbottom;
 

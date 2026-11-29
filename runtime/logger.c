@@ -44,8 +44,7 @@ void *logger_main(void *arg) {
 
       ebuf = ldb_shared->ldb_thread_infos[tidx].ebuf;
       head = ebuf->head;
-      barrier();
-      len = ebuf->tail - head;
+      len = __atomic_load_n(&ebuf->tail, __ATOMIC_ACQUIRE) - head;
 
       if (len <= 0) {
         continue;
@@ -56,7 +55,7 @@ void *logger_main(void *arg) {
       fwrite(&ebuf->events[head % LDB_EVENT_BUF_SIZE], sizeof(ldb_event_entry), len, ldb_fout);
       fflush(ldb_fout);
 
-      ebuf->head = head + len;
+      __atomic_store_n(&ebuf->head, head + len, __ATOMIC_RELEASE);
     }// for
   }// while (running)
 
