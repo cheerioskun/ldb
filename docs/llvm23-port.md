@@ -120,7 +120,7 @@ The compiler patch is limited to ordinary little-endian Linux AArch64 frames;
 it excludes the conflicting Swift async frame context. Native macOS support is
 a separate platform port. Registry lifetime and shutdown behavior are unchanged.
 
-### Executed result
+### Initial ARM execution with an x86-hosted cross-compiler
 
 All three shared contracts passed natively in the `ldb-llvm23-arm64` Linux
 container on Apple Silicon. The container kernel is AArch64 Linux 7.0.12;
@@ -128,11 +128,11 @@ all three fixture executables have ELF machine 183 (AArch64). The runner execute
 them directly. The last successful run is `run-00jm6kpe`, with a sampled
 `request_handler` return site, tag 42 and the same worker TID.
 
-The compiler itself is the CloudLab-built x86 executable, invoked through an
-emulation wrapper with `--target=aarch64-linux-gnu`; native GCC 13 supplies the
-uninstrumented objects and native LLVM 18 supplies symbolization. Only compiler
-execution is emulated. The fixture and LDB runtime execution is native ARM.
-Compiler subprocesses also need the packaged x86 loader at
+That initial run used the CloudLab-built x86 compiler through an emulation
+wrapper with `--target=aarch64-linux-gnu`; native GCC 13 supplied the
+uninstrumented objects and native LLVM 18 supplied symbolization. Only compiler
+execution was emulated. The fixture and LDB runtime execution was native ARM.
+Its compiler subprocesses also needed the packaged x86 loader at
 `/lib64/ld-linux-x86-64.so.2` and its library directory inside the container.
 The first launcher attempt failed before a fixture executed; provisioning those
 paths resolved it without an LDB code change. The retained wrapper has no extra
@@ -150,7 +150,9 @@ frame, native FP/LR pair, negative metadata offsets and release publication.
 | Retained LLVM 14, Linux x86-64, original contracts | All three pass. |
 | Fresh LLVM 23.1.6, Linux x86-64, original contracts | All three pass; runtime and C fixtures unchanged at checkpoint `d57b93c`. |
 | LLVM 23.1.6, Linux x86-64, shared observers and final runtime | All three pass (`run-mg8jyg3s`). |
-| LLVM 23.1.6, native Linux AArch64, same shared contracts | All three pass (`run-00jm6kpe`). |
+| x86-hosted LLVM 23.1.6 cross-compiler; native AArch64 fixture execution | All three pass (`run-00jm6kpe`). |
+| ARM64-hosted LLVM 23.1.6, native Linux AArch64 | All three pass (`run-yv91kyjp`); compiler and tools are ARM64 ELF executables. |
+| Exported ARM64-hosted toolchain, fresh ARM64 container without an x86 loader/emulator | All three pass (`run-ay92apek`). |
 | Retained LLVM 14, Linux x86-64, shared observers and final x86 runtime | All three pass (`run-idh_50hd`), using a separate runtime build. |
 
 Local artifacts are under `build/evidence/llvm23-arm64-native/`, including the
@@ -173,3 +175,40 @@ For the executed cross-target compiler build on CloudLab, the existing script
 accepted `-DLLVM_TARGETS_TO_BUILD='X86;AArch64'`. No build-script redesign was
 required. This milestone establishes the small optimized contract suite, not
 broader exception, lifetime, TLS-layout or performance guarantees.
+
+### ARM64-hosted compiler sanity check
+
+A full native LLVM 23.1.6 build completed on 2026-11-29 in Linux AArch64 on
+Apple Silicon, using the installed native Clang 18 bootstrap compiler. The
+bootstrap compiler/linker, CMake and Ninja were checked as ARM64 ELF programs.
+The resulting Clang, opt, llc, FileCheck and llvm-symbolizer were independently
+checked as ELF machine 183 (AArch64). The native compiler's default target is
+`aarch64-unknown-linux-gnu`; it was invoked directly, without a compiler wrapper.
+
+The source remained at commit `be7a929b06cb8b3bf12a973089fe9de5b0bdf70b`, tree
+`d5edf6e7bd40f2009c79b8e9d1f94de0d408eea3`. No compiler, runtime or test changes
+were required for this sanity check. The build used the existing Release `-O1`
+tool configuration with LLVM assertions, the AArch64 backend, two compile jobs
+and one link job. The VM had 8 GiB RAM shared with other sessions. The complete
+driver run, including source checks, configuration, build, runtime rebuild and
+tests, took 2,080 seconds (34 minutes 40 seconds).
+
+This native Clang rebuilt LDB and all three behavior contracts passed in
+`run-yv91kyjp`. The exported native toolchain then rebuilt LDB and passed all
+three again in a fresh `ldb-llvm23-native-check` container. That container had
+neither a `qemu-x86_64` executable nor `/lib64/ld-linux-x86-64.so.2`. Its test
+executables were also independently checked as ARM64 ELF. This removes the
+x86 compiler/loader dependency from the initial ARM test arrangement.
+
+Local evidence:
+
+- `build/evidence/llvm23-arm64-hosted/`: full native build log, exact build
+  script, source identity, bootstrap/tool architecture checks and first native
+  test run.
+- `build/evidence/llvm23-native-clean-check/`: fresh-container environment,
+  direct compiler identity, runtime build, traces, executables and final
+  `run-ay92apek` result.
+- `build/llvm23-arm64-hosted-tools/`: exported native compiler, tools and Clang
+  resource headers, ready to run inside Linux AArch64.
+
+The original optimized test scope and deferred limitations remain unchanged.

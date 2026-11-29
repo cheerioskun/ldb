@@ -7,9 +7,9 @@ are ordinary patch files versioned alongside the runtime and tests.
 `llvm-14` is the tested LLVM 14 reference, including `ARCH_GET_FS` support for
 older x86-64 CPUs and two runtime fixes exposed by the behavior suite. Its three
 contracts also passed on CloudLab on 2026-11-29. `main` carries that completed
-baseline and passes the same three contracts with LLVM 23.1.6 on Linux x86-64
-and Linux AArch64. See [the port record](docs/llvm23-port.md) for source pins,
-change justifications and executed evidence.
+baseline and passes the same three contracts with native LLVM 23.1.6 compilers
+on Linux x86-64 and Linux AArch64. See [the port record](docs/llvm23-port.md) for
+source pins, change justifications and executed evidence.
 
 ## Layout
 
@@ -114,8 +114,10 @@ make test-behavior         # requires the built compiler/runtime; supported Linu
 
 All three LLVM 14 behavior contracts pass on the Emulab and CloudLab Linux x86-64
 machines, including 10 fresh-process repeats on Emulab. The shared contracts
-pass with LLVM 23.1.6 on CloudLab x86-64 and natively in a Linux AArch64 container
-on Apple Silicon. They also pass with the retained LLVM 14 compiler after the
+pass with LLVM 23.1.6 on CloudLab x86-64 and with an ARM64-hosted LLVM 23.1.6
+built and run natively in Linux on Apple Silicon. The native ARM toolchain also
+passes in a fresh container without an x86 loader or emulator installed.
+They also pass with the retained LLVM 14 compiler after the
 test-observer refactor. The 11 Git workflow tests and patch reconstruction pass.
 GitHub Actions remains disabled at
 the user's request; the workflow file is retained as a build recipe.
