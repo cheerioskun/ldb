@@ -98,3 +98,39 @@ establish that the runtime is free of concurrency bugs.
 The suite does not cover C++ unwinding, arbitrary TLS layouts, varargs, deep
 stacks, thread-slot reuse, other architectures or production performance.
 Those remain outside this initial milestone.
+
+## CloudLab replay, 2026-11-29
+
+All three unchanged behavior contracts passed on `hp006.utah.cloudlab.us`
+(CloudLab xl170, Xeon E5-2640 v4, 20 logical CPUs, 62 GiB RAM, Ubuntu 24.04,
+Linux 6.8). The runtime was rebuilt from `llvm-14` at `2eb5977` using the retained
+CI-built LLVM 14.0.4 compiler. This was an executable replay, not a fresh LLVM
+compiler build. No source fixes or test changes were required.
+
+The compiler archive's SHA-256 is
+`ac8f321533d3b7709512f95cec3981eeab7a15fc75eb4501dac9ed98309ea5f8`.
+Its embedded temporary compiler commit is
+`277be4f1feaae1cd8828f38cf0add73e42d76791`; that commit is not retained locally,
+so the archive's exact binary-to-source mapping was not independently verified.
+The recorded upstream pin and three compiler patches are unchanged since the
+archive packaging workflow was added.
+
+```sh
+make -C runtime LLVM_BUILD="$PWD/build/llvm14-tools"
+python3 tests/behavior/run.py \
+  --clang "$PWD/build/llvm14-tools/bin/clang" \
+  --symbolizer "$PWD/build/llvm14-tools/bin/llvm-symbolizer" \
+  --output "$PWD/build/evidence/cloudlab-llvm14/runs"
+```
+
+Remote logs and raw artifacts are under
+`/users/hemantp/ldb/build/evidence/cloudlab-llvm14/`; the successful run is
+`runs/run-hewy6dtx`. The local 11 Git workflow tests and three-patch reconstruction
+also passed. The reconstructed LLVM tree remains
+`bd44f89e81045d94842df09a0725b134240c37e2`.
+
+The next milestone carries this completed baseline into `main`, then adapts the
+active compiler patches to LLVM 23 x86. Keep the existing optimized test scope:
+`-O0`, LTO, exception/fiber handling and unrelated runtime edge cases remain
+deferred. The default `-O0` pipeline's missing TLS/lifecycle pass is a known
+limitation, not a prerequisite for the optimized port.
