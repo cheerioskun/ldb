@@ -1,0 +1,466 @@
+{
+  "worker": "hemantp@hp006.utah.cloudlab.us",
+  "run_directory": "/mydata/hemantp/ldb-redis-20261130T0006Z",
+  "redis_release": "7.2.4",
+  "redis_commit": "d2c8a4b91e8c0e6aefd1f5bc0bf582cddbe046b7",
+  "time_scale": 1,
+  "topology": {
+    "cpu": "Intel Xeon E5-2640 v4",
+    "physical_cores": 10,
+    "logical_cpus": 20,
+    "smt_siblings": "CPU n and n+10",
+    "monitor_cpu": 0,
+    "logger_cpu": 1,
+    "server_cpu": 2,
+    "load_generator_cpu": 3
+  },
+  "commands": {
+    "stock_build": "make -j12 CC=clang MALLOC=libc OPTIMIZATION='-O3 -fno-lto'",
+    "instrumented_build": "make -j12 redis-server CC='/users/hemantp/ldb/build/llvm/bin/clang --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13' MALLOC=libc OPTIMIZATION='-O3 -fno-lto' CFLAGS='-gdwarf-3 -fno-omit-frame-pointer -fno-optimize-sibling-calls -fno-pie -I/users/hemantp/ldb/runtime/include' LDFLAGS='-no-pie -Wl,--whole-archive,/users/hemantp/ldb/runtime/libldb.a,--no-whole-archive'",
+    "sweep": "bash run-sweep-executed.sh /mydata/hemantp/ldb-redis-20261130T0006Z /users/hemantp/ldb",
+    "tail_export": "tools/ldb-export -ldb ldb-c64/ldb.data -binary redis-ldb/src/redis-server -percentile 99 -limit 20 -context 1ms -out ldb-c64/tail.json",
+    "observed_export": "tools/ldb-export -ldb ldb-c64/ldb.data -binary redis-ldb/src/redis-server -tags 46036 -limit 1 -context 100us -out ldb-c64/observed-tail.json",
+    "validation": "/mydata/hemantp/ldb-e2e/tools/bin/uv run --no-project --python python3 tools/validate.py tools/trace_processor_shell TRACE.json --raw ldb-c64/ldb.data",
+    "viewer": "/mydata/hemantp/ldb-e2e/tools/bin/uv run --no-project --python python3 python3 tools/viewer.py --port 9002 ldb-c64/worst-request.json ldb-c64/observed-tail.json ldb-c64/median-request.json"
+  },
+  "coverage": {
+    "tail_threshold_ns": 5020,
+    "tail_complete_segments": 1001,
+    "tail_segments_with_contained_observations": 635,
+    "all_complete_segments_with_contained_observations": 3977,
+    "worst_same_thread_overlapping_observation_count": 0,
+    "worst_wholly_contained_observation_count": 0,
+    "illustrative_observed_tail": {
+      "tag": 1,
+      "start_raw_ns": 9387702829097,
+      "end_raw_ns": 9387702868347,
+      "duration_ns": 39250,
+      "contained_observations": 14
+    },
+    "illustrative_after_first_1000": {
+      "tag": 46036,
+      "start_raw_ns": 9388270428829,
+      "end_raw_ns": 9388270450601,
+      "duration_ns": 21772,
+      "contained_observations": 6
+    }
+  },
+  "client_server_request_join": false,
+  "sample_loss_and_shutdown_drain": "unknown",
+  "retained_failures": [
+    "Initial manual patch had malformed hunk counts; git apply --check caught it, --recount plus re-export produced the checked final patch.",
+    "Initial REDIS_CFLAGS/REDIS_LDFLAGS-only build failed on hiredis GCC-install warning-as-error and Lua helper links missing runtime. Clean propagated CFLAGS/LDFLAGS build with explicit GCC13 succeeded.",
+    "Executed sweep used incorrect SHM cleanup key; captures succeeded, own zero-attachment segment was removed after sweep. Corrected source script differs only in this key; both are preserved and hashed.",
+    "Official helper first launch permission denied; explicit python3 invocation succeeded. Browser direct remote-UI-to-loopback fetch then failed; documented iframe bridge recovered without copying trace files to Mac."
+  ],
+  "live_jobs": {
+    "redis_build_load_export_or_trace_processor": [],
+    "shared_memory_segments": [],
+    "viewer_uv_pid": 41710,
+    "viewer_python_pid": 41715,
+    "viewer_bind": "127.0.0.1:9002",
+    "mac_viewer_tunnel_pid": 42663,
+    "mac_viewer_bind": "127.0.0.1:19002",
+    "old_helper_and_19001_tunnel": "stopped",
+    "signoz": "Original four containers restarted, ClickHouse/Keeper/UI healthy and UI /api/v1/health status ok; original data preserved, no resend.",
+    "existing_signoz_mac_tunnel_pid": 36810
+  },
+  "retention": "Worker reservation lifetime; /mydata is not independent persistent storage.",
+  "sha256": {
+    "command-tags-corrected.patch": "595848cb51b86e7a1f101afd7b69fd2fccc9bd5a776fbf1cc1923c67d1039b7a",
+    "redis-ldb/src/redis-server": "1fdb80bdd6b70b0ad748421bdb64b3cec6d774acab40d6d2af88ff4d08ddf688",
+    "redis-stock/src/redis-server": "a6e2b30d152995b0d2dc02748a096777067a91d0e874cdba2bac38e7b5b89edf",
+    "redis-stock/src/redis-benchmark": "c364f5a38b22547ba39297b0d1d1ec135f25e5abb5146b417cc1322e6b26949c",
+    "tools/exporter.go": "dfc09b913f70f7498db7ab14cd7c26b85da093c9e83ce524b7f1b22b6c56c248",
+    "tools/ldb-export": "dd2b29f04dd7edac497db4c030ab91ad4fc094899f2b3e71ee7266aafee22eaf",
+    "tools/trace_processor_shell": "2434129a3af4dc9e2034a476f7b76447b490975213e301769310d3bd0d5d6458",
+    "tools/validate.py": "7a4b3b80bd097e4c2b9d115ff34b766788302aba42cd04c7ee086b56306e8c82",
+    "tools/open_trace_in_ui": "3e06480dde1231866c97729e8dda79a03a8c5d13085f9d6e53212cd897372094",
+    "ldb-c1/ldb.data": "11a0ce8450213d6420d1f491dbbd79934218ad367bb321d3e75609196e9a4d41",
+    "ldb-c1/tail.json": "3463d20d8ed22b24f5751fba37f3c145a407d2b3e16202cf10170d3733432de0",
+    "ldb-c1/summary.json": "c379f62873074f9ee8cf9f07d8fb12814a960fe8e33312b7e74d91237d029d09",
+    "ldb-c1/validation.json": "d91489e713ee42063123229e54ec7437e682f09d10ff83a11d358b6ea612925f",
+    "ldb-c16/ldb.data": "93b8dc7ecd7ef062e7e271b615ef8ff98208705714cfdb0b383792d8a573ef6d",
+    "ldb-c16/tail.json": "a044e22a3906f1193760d32c62ae060d268461b3fa800c94b8322dd5f555e7b4",
+    "ldb-c16/summary.json": "9795c37659d0f8cc6dc2ac4bd3ff4325f57c031c2e6292e8103b8e89e1be6ebb",
+    "ldb-c16/validation.json": "080ee78dcbf5f5f92a474fb7396da76e71cfb6a6d8d3dcca39951f777a41e6dc",
+    "ldb-c64/ldb.data": "68e8330f9e337b64369ba154dc1f298c351d8fe11ecb23918af22b9c6f1135cb",
+    "ldb-c64/tail.json": "67bc4d95aba6d2717a8f78009e792c97e3812eb455aaf1f930ce6e3c94a2c380",
+    "ldb-c64/summary.json": "0a51a735a5fd10002077750a439a71a351130eea4170a01008e56a463285bcc0",
+    "ldb-c64/validation.json": "23e825847091ce8898340b0b38b0bfe6d69063bcbc4ab49c8c33d6fe537d18b4",
+    "ldb-c64/worst-request.json": "d8e2c9003b99b302fc572c347c8de4701066dd03e1e2c48ae530ca01bd2ce440",
+    "ldb-c64/median-request.json": "9a51c7f05fc457a95b85882b21be5d229183ea180221f39071e2f739ec4bafae",
+    "ldb-c64/observed-tail.json": "dd831d925ccc55d07ab3967adb426949dbef110f29d1bc3cd97c3e8d76615646",
+    "coverage.json": "16439e0addbbbe759cc486dda811c2755a1c9721d0fa9ded728b2355f9c1da1c",
+    "tools/summarize.py": "00b04a6650acb36cf0fe21b97a27f5f429bd5fba184b00cfe3c48fdb478e470a",
+    "tools/coverage.py": "6d603431e61ba7f5c277c4d91eaa7d11dfea088b4b30f9b604f91dfb4f4ff3d3",
+    "browser-validation.json": "dc3ee0892c40e16d0849d1b5b1f9d5575923a88dc1136a39b87f00ed78a14d00",
+    "run-sweep.sh": "5bddb10376215fe8422de09e26f8f50bd74173142b9535131026a2e59a4e8e33",
+    "run-sweep-executed.sh": "685b160155454732f11280275f90f947b3546cef5dfda616d8f979777f6c7248",
+    "README.md": "45b51e80cccfe15f070f74dd5513d7ddcc34472b2e8e827ed0cfeef2754dfc3c",
+    "tools/viewer.py": "83c4f892cfbbf194759d292032329c4ec513cc8f4d59edf7671b934d0ca3da31",
+    "tools/finalize.py": "c92f8b39f2e7d787193700f6ba9903e9fa453efd14a1848507419f27cf59f879",
+    "ldb-c64/observed-summary.json": "21976b42e5f44b990b0b4418cace76ca92a37d3dcb8c2fd0933f2aa0e8a222f3",
+    "ldb-c64/observed-validation.json": "fb4ad1a391ff7be91d1f111dbf3015c4388ac2f73d9b986b90772e5c67b073eb",
+    "tools/demo-perfetto.json": "d6bb7fd8bd06e294bd9bafe10d2bb7f8de07a7793a2eb2121fb803eaf062b51b",
+    "tools/demo-validation.json": "28b409b222a9ce209f98a8fc9048596043d70d6f6ce5d42b8af385966a981c5c"
+  },
+  "tool_versions": {
+    "stock_compiler": "Ubuntu Clang18.1.3",
+    "instrumented_compiler": "Clang23.1.6; LLVM preparedtree d5edf6e7bd40f2009c79b8e9d1f94de0d408eea3",
+    "go": "1.26.5",
+    "trace_processor": "Perfetto v59.1-1e9c61e98"
+  },
+  "runs": [
+    {
+      "name": "stock-c16",
+      "client": {
+        "test": "GET",
+        "rps": "86880.97",
+        "avg_latency_ms": "0.101",
+        "min_latency_ms": "0.032",
+        "p50_latency_ms": "0.095",
+        "p95_latency_ms": "0.135",
+        "p99_latency_ms": "0.207",
+        "max_latency_ms": "0.527"
+      },
+      "client_exit": 0,
+      "server_exit": 0,
+      "redis_get_calls": 100000,
+      "redis_get_rejected_calls": 0,
+      "redis_get_failed_calls": 0
+    },
+    {
+      "name": "ldb-c1",
+      "client": {
+        "test": "GET",
+        "rps": "28843.38",
+        "avg_latency_ms": "0.029",
+        "min_latency_ms": "0.024",
+        "p50_latency_ms": "0.031",
+        "p95_latency_ms": "0.039",
+        "p99_latency_ms": "0.055",
+        "max_latency_ms": "0.263"
+      },
+      "client_exit": 0,
+      "server_exit": 0,
+      "raw_bytes": 53880040,
+      "records": 1347001,
+      "event_kind_counts": {
+        "11": 5,
+        "1": 1146990,
+        "6": 2,
+        "7": 2,
+        "8": 2,
+        "2": 100000,
+        "5": 100000
+      },
+      "native_percentiles": {
+        "p50_ns": 2530,
+        "p95_ns": 3535,
+        "p99_ns": 7203
+      },
+      "tags_1_through_100000_once": true,
+      "complete_segments": 100000,
+      "max_ns": 222580,
+      "trace_validation": {
+        "depth_zero": true,
+        "exact_ns_timing": true,
+        "instants": 0,
+        "intervals": 13772,
+        "lanes": 12,
+        "native_records_checked": 13772,
+        "nonoverlapping_lanes": true,
+        "parser_errors": []
+      },
+      "redis_get_calls": 100000,
+      "redis_get_rejected_calls": 0,
+      "redis_get_failed_calls": 0,
+      "worst_request": {
+        "tag": 98592,
+        "tid": 36821,
+        "record_index": 1328199,
+        "duration_ns": 222580
+      },
+      "context_validation": {
+        "unclosed_segments": 0,
+        "replaced_segments": 0,
+        "unmatched_clears": 0,
+        "ambiguous_transitions": 0,
+        "context_barriers": 5
+      }
+    },
+    {
+      "name": "ldb-c16",
+      "client": {
+        "test": "GET",
+        "rps": "78369.91",
+        "avg_latency_ms": "0.117",
+        "min_latency_ms": "0.040",
+        "p50_latency_ms": "0.111",
+        "p95_latency_ms": "0.183",
+        "p99_latency_ms": "0.263",
+        "max_latency_ms": "0.543"
+      },
+      "client_exit": 0,
+      "server_exit": 0,
+      "raw_bytes": 48113680,
+      "records": 1202842,
+      "event_kind_counts": {
+        "11": 5,
+        "1": 1002831,
+        "6": 2,
+        "7": 2,
+        "8": 2,
+        "2": 100000,
+        "5": 100000
+      },
+      "native_percentiles": {
+        "p50_ns": 2026,
+        "p95_ns": 2626,
+        "p99_ns": 4896
+      },
+      "tags_1_through_100000_once": true,
+      "complete_segments": 100000,
+      "max_ns": 230645,
+      "trace_validation": {
+        "depth_zero": true,
+        "exact_ns_timing": true,
+        "instants": 0,
+        "intervals": 33269,
+        "lanes": 13,
+        "native_records_checked": 33269,
+        "nonoverlapping_lanes": true,
+        "parser_errors": []
+      },
+      "redis_get_calls": 100000,
+      "redis_get_rejected_calls": 0,
+      "redis_get_failed_calls": 0,
+      "worst_request": {
+        "tag": 26263,
+        "tid": 36858,
+        "record_index": 305717,
+        "duration_ns": 230645
+      },
+      "context_validation": {
+        "unclosed_segments": 0,
+        "replaced_segments": 0,
+        "unmatched_clears": 0,
+        "ambiguous_transitions": 0,
+        "context_barriers": 5
+      }
+    },
+    {
+      "name": "ldb-c64",
+      "client": {
+        "test": "GET",
+        "rps": "80775.45",
+        "avg_latency_ms": "0.431",
+        "min_latency_ms": "0.152",
+        "p50_latency_ms": "0.391",
+        "p95_latency_ms": "0.567",
+        "p99_latency_ms": "0.927",
+        "max_latency_ms": "21.327"
+      },
+      "client_exit": 0,
+      "server_exit": 0,
+      "raw_bytes": 44205560,
+      "records": 1105139,
+      "event_kind_counts": {
+        "11": 5,
+        "1": 905128,
+        "6": 2,
+        "7": 2,
+        "8": 2,
+        "2": 100000,
+        "5": 100000
+      },
+      "native_percentiles": {
+        "p50_ns": 1911,
+        "p95_ns": 2589,
+        "p99_ns": 5020
+      },
+      "tags_1_through_100000_once": true,
+      "complete_segments": 100000,
+      "max_ns": 220502,
+      "trace_validation": {
+        "depth_zero": true,
+        "exact_ns_timing": true,
+        "instants": 0,
+        "intervals": 31884,
+        "lanes": 13,
+        "native_records_checked": 31884,
+        "nonoverlapping_lanes": true,
+        "parser_errors": []
+      },
+      "redis_get_calls": 100000,
+      "redis_get_rejected_calls": 0,
+      "redis_get_failed_calls": 0,
+      "worst_request": {
+        "tag": 24958,
+        "tid": 36895,
+        "record_index": 264267,
+        "duration_ns": 220502
+      },
+      "context_validation": {
+        "unclosed_segments": 0,
+        "replaced_segments": 0,
+        "unmatched_clears": 0,
+        "ambiguous_transitions": 0,
+        "context_barriers": 5
+      }
+    }
+  ],
+  "worst_request": {
+    "selected_request": {
+      "name": "request 24958",
+      "duration_ns": "220502",
+      "end_record_index": "264268",
+      "native_tid": 36895,
+      "raw_end_ns": "9388015043879",
+      "raw_start_ns": "9388014823377",
+      "record_index": "264267",
+      "selected": true,
+      "tag": "24958"
+    },
+    "contained_function_count": 0,
+    "validation": {
+      "depth_zero": true,
+      "exact_ns_timing": true,
+      "instants": 0,
+      "intervals": 157,
+      "lanes": 8,
+      "native_records_checked": 157,
+      "nonoverlapping_lanes": true,
+      "parser_errors": []
+    }
+  },
+  "observed_illustration": {
+    "selected_request": {
+      "name": "request 46036",
+      "duration_ns": "21772",
+      "end_record_index": "500784",
+      "native_tid": 36895,
+      "raw_end_ns": "9388270450601",
+      "raw_start_ns": "9388270428829",
+      "record_index": "500774",
+      "selected": true,
+      "tag": "46036"
+    },
+    "contained_function_count": 6,
+    "contained_observations": [
+      {
+        "name": "readQueryFromClient (networking.c:2724)",
+        "context_relation": "wholly contained",
+        "duration_ns": "16993",
+        "generation": "6731426",
+        "native_tid": 36895,
+        "raw_end_ns": "9388270450265",
+        "raw_start_ns": "9388270433272",
+        "record_index": "500778",
+        "return_pc": "0x471b02",
+        "tag": "46036"
+      },
+      {
+        "name": "processInputBuffer (networking.c:2585)",
+        "context_relation": "wholly contained",
+        "duration_ns": "16993",
+        "generation": "6731442",
+        "native_tid": 36895,
+        "raw_end_ns": "9388270450265",
+        "raw_start_ns": "9388270433272",
+        "record_index": "500779",
+        "return_pc": "0x47aa06",
+        "tag": "46036"
+      },
+      {
+        "name": "processCommandAndResetClient (networking.c:2477)",
+        "context_relation": "wholly contained",
+        "duration_ns": "16993",
+        "generation": "6731506",
+        "native_tid": 36895,
+        "raw_end_ns": "9388270450265",
+        "raw_start_ns": "9388270433272",
+        "record_index": "500780",
+        "return_pc": "0x47a7aa",
+        "tag": "46036"
+      },
+      {
+        "name": "commandProcessed (networking.c:2432)",
+        "context_relation": "wholly contained",
+        "duration_ns": "16993",
+        "generation": "6731508",
+        "native_tid": 36895,
+        "raw_end_ns": "9388270450265",
+        "raw_start_ns": "9388270433272",
+        "record_index": "500781",
+        "return_pc": "0x47a631",
+        "tag": "46036"
+      },
+      {
+        "name": "freeClientArgv (networking.c:1390)",
+        "context_relation": "wholly contained",
+        "duration_ns": "16993",
+        "generation": "6731509",
+        "native_tid": 36895,
+        "raw_end_ns": "9388270450265",
+        "raw_start_ns": "9388270433272",
+        "record_index": "500782",
+        "return_pc": "0x477ffd",
+        "tag": "46036"
+      },
+      {
+        "name": "decrRefCount (object.c:404)",
+        "context_relation": "wholly contained",
+        "duration_ns": "16993",
+        "generation": "6731510",
+        "native_tid": 36895,
+        "raw_end_ns": "9388270450265",
+        "raw_start_ns": "9388270433272",
+        "record_index": "500783",
+        "return_pc": "0x481e7b",
+        "tag": "46036"
+      }
+    ],
+    "validation": {
+      "depth_zero": true,
+      "exact_ns_timing": true,
+      "instants": 0,
+      "intervals": 109,
+      "lanes": 10,
+      "native_records_checked": 109,
+      "nonoverlapping_lanes": true,
+      "parser_errors": []
+    }
+  },
+  "browser_validation": {
+    "recordRootObserved": true,
+    "observed_at_utc": "2026-11-30T00:20:04.039568+00:00",
+    "viewer": "Perfetto v59.1",
+    "url": "http://127.0.0.1:19002/",
+    "worst": {
+      "tag": 24958,
+      "display": "220 \u00b5s 502 ns",
+      "duration_ns": 220502,
+      "tid": 36895,
+      "raw_start_ns": 9388014823377,
+      "raw_end_ns": 9388015043879,
+      "observation_lanes_blank_across_request": true
+    },
+    "observed_illustration": {
+      "tag": 46036,
+      "display": "21 \u00b5s 772 ns",
+      "duration_ns": 21772,
+      "six_aligned_cleanup_observation_bars_visible": true,
+      "observation_duration_ns": 16993
+    },
+    "initial_failure": "Official HTTPS Perfetto UI could not fetch HTTP loopback trace; browser TypeError Failed fetch, no GET reached official helper.",
+    "recovery": "Local whitelist-only bridge fetches selected JSON from same origin and transfers ArrayBuffer using documented Perfetto iframe postMessage API. No security settings changed.",
+    "screenshots": "Root saved local browser screenshots only; no raw capture or exported trace copied to Mac.",
+    "selected_file_left_open": "observed-tail.json"
+  },
+  "worker_evidence": {
+    "integration-receipt.json": "92df8950335dd8711396e1fdd581a402db39848f19b3efa4c1ca26411661a45e",
+    "SHA256SUMS": "4486c0575be89be833fbbf62809ea7de42a710e7042c188f0eac659afd8bec14"
+  }
+}

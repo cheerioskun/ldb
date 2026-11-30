@@ -89,6 +89,8 @@ go run analysis/exporter/exporter.go -ldb /path/to/ldb.data \
 
 See [the exporter guide](analysis/exporter/README.md) for timing units,
 request selection and the meaning of scanner observations.
+The [Redis integration record](docs/redis-perfetto.md) covers a pinned Redis
+build, three 100,000-GET captures, server/client p99 and Perfetto validation.
 
 ## Edit LLVM and commit LDB
 

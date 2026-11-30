@@ -1,0 +1,36 @@
+diff --git a/src/networking.c b/src/networking.c
+index 7696e8c..6194a8a 100644
+--- a/src/networking.c
++++ b/src/networking.c
+@@ -28,6 +28,7 @@
+  */
+ 
+ #include "server.h"
++#include "ldb/tag.h"
+ #include "atomicvar.h"
+ #include "cluster.h"
+ #include "script.h"
+@@ -2460,6 +2461,15 @@ void commandProcessed(client *c) {
+  * The function returns C_ERR in case the client was freed as a side effect
+  * of processing the command, otherwise C_OK is returned. */
+ int processCommandAndResetClient(client *c) {
++    /* This integration fixture measures synchronous GET/SET dispatch only.
++     * Tags are process-unique, not client request IDs. Blocking commands,
++     * nested script/module dispatch and client round-trip time are outside
++     * this fixture's context model. */
++    static uint64_t ldb_next_tag;
++    int ldb_tagged = c->argc > 0 &&
++        (!strcasecmp(c->argv[0]->ptr, "get") ||
++         !strcasecmp(c->argv[0]->ptr, "set"));
++    if (ldb_tagged) ldb_tag_set(++ldb_next_tag);
+     int deadclient = 0;
+     client *old_client = server.current_client;
+     server.current_client = c;
+@@ -2482,6 +2492,7 @@ int processCommandAndResetClient(client *c) {
+     /* performEvictions may flush slave output buffers. This may
+      * result in a slave, that may be the active client, to be
+      * freed. */
++    if (ldb_tagged) ldb_tag_clear();
+     return deadclient ? C_ERR : C_OK;
+ }
+ 
