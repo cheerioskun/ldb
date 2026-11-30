@@ -22,6 +22,7 @@ third_party/llvm/     upstream LLVM submodule, pinned to an unmodified commit
 patches/llvm/         compiler patches and their application order (series)
 runtime/             libldb.a and the libshim.so preload library
 analysis/            original event decoding and timeline scripts
+analysis/exporter/   standalone Go converter for Perfetto timelines and tail selection
 apps/, web/          original example/application recipes and dashboard
 scripts/             prepare, build, export, and verify commands
 .githooks/           automatic patch export and commit validation
@@ -77,6 +78,17 @@ LD_PRELOAD=../../runtime/libshim.so ./hello
 Most application recipes in `apps/` are inherited research workloads requiring
 their own dependencies/path settings. `apps/demo` additionally requires libc++.
 See [provenance](docs/provenance.md) for the exact imported source.
+
+Convert a closed tagged capture to a Perfetto timeline without a collector:
+
+```sh
+go run analysis/exporter/exporter.go -ldb /path/to/ldb.data \
+  -binary /path/to/program -percentile 99 -limit 20 -context 1ms \
+  -out /path/to/tail.json
+```
+
+See [the exporter guide](analysis/exporter/README.md) for timing units,
+request selection and the meaning of scanner observations.
 
 ## Edit LLVM and commit LDB
 
