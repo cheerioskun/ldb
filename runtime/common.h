@@ -16,6 +16,14 @@
 #include <sys/ipc.h>
 #include <sys/shm.h>
 
+#ifndef LDB_CACHE_LINE_SIZE
+#if defined(__aarch64__)
+#define LDB_CACHE_LINE_SIZE 128
+#else
+#define LDB_CACHE_LINE_SIZE 64
+#endif
+#endif
+
 #if defined(__x86_64__)
 #define CYCLES_PER_US 2396
 #define LDB_TLS_GENERATION_OFFSET (-344)
@@ -24,9 +32,11 @@
 #define LDB_FRAME_GENERATION_WORD 2
 #define LDB_FRAME_PC_WORD 3
 #elif defined(__aarch64__)
-/* Same reserved-array indices as x86, with __ldb_reserved at TP + 16. */
-#define LDB_TLS_GENERATION_OFFSET 72
-#define LDB_TLS_FRAME_POINTER_OFFSET 136
+/* 128-byte cache-line strides inside __ldb_reserved (TP + 16 .. TP + 416). */
+#define LDB_TLS_GENERATION_OFFSET LDB_CACHE_LINE_SIZE
+#define LDB_TLS_FRAME_POINTER_OFFSET (LDB_CACHE_LINE_SIZE * 2)
+#define LDB_TLS_CANARY_OFFSET (LDB_CACHE_LINE_SIZE * 3)
+#define LDB_TLS_THREAD_IDX_OFFSET (LDB_TLS_CANARY_OFFSET + 8)
 #define LDB_FRAME_CANARY_WORD (-2)
 #define LDB_FRAME_GENERATION_WORD (-1)
 #define LDB_FRAME_PC_WORD 1
@@ -210,8 +220,8 @@ inline __attribute__((always_inline)) uint64_t get_ngen() {
 #if defined(__x86_64__)
   asm volatile ("movq %%fs:-344, %0 \n\t" : "=r"(ngen) :: "memory");
 #else
-  asm volatile ("ldr %0, [%1, #72]" : "=r"(ngen)
-                : "r"(__builtin_thread_pointer()) : "memory");
+  ngen = *(volatile uint64_t *)((char *)__builtin_thread_pointer() +
+                                LDB_TLS_GENERATION_OFFSET);
 #endif
   return ngen;
 }
@@ -238,8 +248,8 @@ inline __attribute__((always_inline)) void setup_canary() {
 #if defined(__x86_64__)
   __asm volatile ("movq %0, %%fs:-216 \n\t" :: "r"(tag): "memory");
 #else
-  __asm volatile ("str %0, [%1, #200]" :: "r"(tag),
-                  "r"(__builtin_thread_pointer()) : "memory");
+  *(volatile uint64_t *)((char *)__builtin_thread_pointer() +
+                         LDB_TLS_CANARY_OFFSET) = tag;
 #endif
 }
 
@@ -247,8 +257,8 @@ inline __attribute__((always_inline)) void register_thread_info(int idx) {
 #if defined(__x86_64__)
   __asm volatile ("mov %0, %%fs:-208 \n\t" :: "r"(idx): "memory");
 #else
-  __asm volatile ("str %w0, [%1, #208]" :: "r"(idx),
-                  "r"(__builtin_thread_pointer()) : "memory");
+  *(volatile int *)((char *)__builtin_thread_pointer() +
+                    LDB_TLS_THREAD_IDX_OFFSET) = idx;
 #endif
 }
 
@@ -258,8 +268,8 @@ inline __attribute__((always_inline)) pid_t get_thread_info_idx() {
 #if defined(__x86_64__)
   __asm volatile ("mov %%fs:-208, %0 \n\t" : "=r"(idx) :: "memory");
 #else
-  __asm volatile ("ldr %w0, [%1, #208]" : "=r"(idx)
-                  : "r"(__builtin_thread_pointer()) : "memory");
+  idx = *(volatile int *)((char *)__builtin_thread_pointer() +
+                          LDB_TLS_THREAD_IDX_OFFSET);
 #endif
 
   return idx;

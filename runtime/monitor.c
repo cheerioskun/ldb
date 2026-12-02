@@ -2,7 +2,7 @@
 #include <time.h>
 #include "common.h"
 
-#define LDB_MONITOR_PERIOD 0
+#define LDB_MONITOR_PERIOD 5
 
 extern ldb_shmseg *ldb_shared;
 extern bool running;
@@ -22,7 +22,7 @@ static uint64_t elapsed_ns(struct timespec *start, struct timespec *end) {
 
 struct tls_shared_region {
   uint64_t gen;
-  char pad[56];
+  char pad[LDB_CACHE_LINE_SIZE - sizeof(uint64_t)];
   uint64_t rbp;
 };
 
@@ -115,10 +115,10 @@ static void scan_thread(struct thread *th) {
 
   // Skip if a modification wasn't detected (to avoid probe effects)
   uint64_t gen = ACCESS_ONCE(th->tls->gen);
-  uint64_t rbp = __atomic_load_n(&th->tls->rbp, __ATOMIC_ACQUIRE);
   if (gen == th->last_gen) {
     return;
   }
+  uint64_t rbp = __atomic_load_n(&th->tls->rbp, __ATOMIC_ACQUIRE);
 
   // Get the current time
   clock_get_now(&now);

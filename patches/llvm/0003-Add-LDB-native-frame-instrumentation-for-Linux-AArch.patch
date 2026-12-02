@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Hemant Pandey <29029002+cheerioskun@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 17:14:58 -0500
-Subject: [PATCH 3/3] Add LDB native frame instrumentation for Linux AArch64
+Subject: [PATCH 3/4] Add LDB native frame instrumentation for Linux AArch64
 
 Keep the native FP/LR pair and reserve 16 bytes immediately below FP for the canary and invocation generation. Include that object in callee-save allocation, spill offsets, and cached-size validation so existing frame and CFI calculations remain consistent.
 
