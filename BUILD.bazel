@@ -1,0 +1,36 @@
+load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# Keep the layout expected by Clang and runtime/Makefile.
+copy_to_directory(
+    name = "compiler",
+    srcs = [
+        "@llvm-project//clang:builtin_headers_files",
+        "@llvm-project//clang:clang",
+        "@llvm-project//llvm:llvm-symbolizer",
+    ],
+    include_external_repositories = ["**"],
+    replace_prefixes = {
+        "clang/clang": "bin/clang",
+        "clang/lib/Headers": "lib/clang/%s/include" % LLVM_VERSION_MAJOR,
+        "llvm/llvm-symbolizer": "bin/llvm-symbolizer",
+    },
+)
+
+sh_test(
+    name = "behavior",
+    size = "small",
+    srcs = ["tests/behavior/bazel.sh"],
+    data = [":compiler"] + glob([
+        "runtime/Makefile",
+        "runtime/*.c",
+        "runtime/*.h",
+        "runtime/include/**/*.h",
+        "tests/behavior/*.c",
+        "tests/behavior/*.h",
+        "tests/behavior/run.py",
+    ]),
+    # Uses host cc and a live SysV shared memory segment.
+    tags = ["external", "no-remote"],
+)

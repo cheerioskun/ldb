@@ -3,8 +3,8 @@
 `make test-tooling` exercises setup, patch export, hooks and reconstruction in
 tiny local Git repositories. It needs no LLVM build and does not validate LDB.
 
-After building the compiler and runtime, run `make test-behavior` on Linux x86-64
-or little-endian Linux AArch64.
+Run `bazel test //:behavior` on Linux x86-64 or little-endian Linux AArch64.
+For an existing CMake build and matching runtime, use `make test-behavior`.
 There are three contracts, each with a small C fixture:
 
 | Test | What it checks |
@@ -45,7 +45,8 @@ python3 tests/behavior/run.py \
 ```
 
 Each run retains executables, logs, tool versions, `ldb.data`, `maps.data` and a
-short decoded observation in a fresh directory under `build/behavior/`.
+short decoded observation. Look in `bazel-testlogs/behavior/test.outputs/` for
+Bazel runs or `build/behavior/` for the default Python runner.
 
 Scope: optimized C, frame pointers, DWARF 3, no LTO, no PIE, disabled sibling-call
 optimization. Neither version strings nor exact IR/assembly listings are test

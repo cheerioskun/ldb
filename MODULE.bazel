@@ -1,0 +1,17 @@
+bazel_dep(name = "bazel_lib", version = "3.2.2")
+bazel_dep(name = "rules_shell", version = "0.8.0")
+
+# Pin the Hermetic LLVM revision that packages LLVM 23.1.6.
+bazel_dep(name = "llvm")
+archive_override(
+    module_name = "llvm",
+    urls = ["https://github.com/hermeticbuild/hermetic-llvm/archive/8d19de4fde8c58fb852ea1c3f96989c3a7bcf7da.tar.gz"],
+    integrity = "sha256-bP3Cuw9DGBlehZAat0ewWGp68LbOPXuKqcmJNR8mPK8=",
+    strip_prefix = "hermetic-llvm-8d19de4fde8c58fb852ea1c3f96989c3a7bcf7da",
+    patches = ["//:ldb-series.patch"],
+    patch_strip = 1,
+)
+
+llvm = use_extension("@llvm//extensions:llvm.bzl", "llvm")
+use_repo(llvm, "llvm-project")
+register_toolchains("@llvm//toolchain:all")
