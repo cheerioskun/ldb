@@ -1,3 +1,4 @@
 0001-Port-LDB-TLS-and-lifecycle-IR-pass-to-LLVM-23.patch
 0002-Port-LDB-x86-frame-instrumentation-to-LLVM-23.patch
 0003-Add-LDB-native-frame-instrumentation-for-Linux-AArch.patch
+0004-AArch64-disable-LDB-shrink-wrapping-and-use-128B-TLS.patch

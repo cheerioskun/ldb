@@ -19,10 +19,9 @@ for older CPUs. Runtime C/header sources are unchanged by the layout import.
 Only its Makefile is adjusted to find the relocated compiler build, replace
 archive members correctly, and clean generated files reliably.
 
-`analysis/` is the original `scripts/`. `apps/` and `web/` are retained for
-reference. Build recipes/docs are adjusted where necessary for the new runtime,
-compiler, and analysis locations. These inherited analysis/dashboard tools have
-not been modernized or validated by the tooling tests.
+`analysis/` is the original `scripts/`. The import included `web/` and the
+[original application recipes](https://github.com/cheerioskun/ldb/tree/f4f169f8c1088cc1e49fcbb0865a89b15ed016da/apps).
+The tooling tests do not cover the inherited analysis scripts or dashboard.
 
 The compiler patches credit the original author and identify the exact source
 revision. Their import commits are new; the full original development history

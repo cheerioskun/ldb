@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hemant Pandey <29029002+cheerioskun@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 00:17:46 -0500
+Subject: [PATCH 4/4] AArch64: disable LDB shrink-wrapping and use 128B TLS
+ cache-line spacing
+
+---
+ .../Target/AArch64/AArch64FrameLowering.cpp   | 25 ++++++++++++-------
+ 1 file changed, 16 insertions(+), 9 deletions(-)
+
+diff --git a/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp b/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp
+index b2eb12ca2d7bd2033774df8c391b70569e195374..7b038a0d911262676f693841ad55e7db6136e24c 100644
+--- a/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp
++++ b/llvm/lib/Target/AArch64/AArch64FrameLowering.cpp
+@@ -267,12 +267,13 @@ using namespace llvm;
+ 
+ #define DEBUG_TYPE "frame-info"
+ 
+-// LDB retains the existing reserved TLS array layout. In the supported Linux
+-// AArch64 executable, __ldb_reserved starts at TP + 16; the contract hooks
+-// validate that these locations lie inside its 400-byte reservation.
+-static constexpr unsigned LDBGenerationOffset = 72;
+-static constexpr unsigned LDBFramePointerOffset = 136;
+-static constexpr unsigned LDBCanaryOffset = 200;
++// Space AArch64 TLS slots by 128-byte cache lines inside the 400-byte
++// __ldb_reserved block (TP + 16 .. TP + 416) to avoid false sharing on
++// 128-byte cache-line ARM64 implementations (e.g. Apple Silicon).
++static constexpr unsigned LDBCacheLineSize = 128;
++static constexpr unsigned LDBGenerationOffset = LDBCacheLineSize;
++static constexpr unsigned LDBFramePointerOffset = LDBCacheLineSize * 2;
++static constexpr unsigned LDBCanaryOffset = LDBCacheLineSize * 3;
+ 
+ static bool useLDBFrames(const MachineFunction &MF) {
+   const Triple &TT = MF.getTarget().getTargetTriple();
+@@ -971,13 +972,19 @@ bool AArch64FrameLowering::canUseAsPrologue(
+   const AArch64TargetLowering *TLI = Subtarget.getTargetLowering();
+   const AArch64FunctionInfo *AFI = MF->getInfo<AArch64FunctionInfo>();
+ 
+-  if (AFI->hasSwiftAsyncContext() || (useLDBFrames(*MF) && hasFP(*MF))) {
++  // Keep LDB-instrumented prologues at the entry block: shrink-wrapping can
++  // skip frame publication on early-exit paths and clobber live registers in
++  // non-entry prologue/epilogue blocks via X16/X17.
++  if (useLDBFrames(*MF) && hasFP(*MF) && &MBB != &MF->front())
++    return false;
++
++  if (AFI->hasSwiftAsyncContext()) {
+     const AArch64RegisterInfo &TRI = *Subtarget.getRegisterInfo();
+     const MachineRegisterInfo &MRI = MF->getRegInfo();
+     LivePhysRegs LiveRegs(TRI);
+     getLiveRegsForEntryMBB(LiveRegs, MBB);
+-    // Swift context storage and LDB instrumentation clobber X16 and X17.
+-    // Make sure they are available at a shrink-wrapped prologue.
++    // The StoreSwiftAsyncContext clobbers X16 and X17. Make sure they are
++    // available.
+     if (!LiveRegs.available(MRI, AArch64::X16) ||
+         !LiveRegs.available(MRI, AArch64::X17))
+       return false;

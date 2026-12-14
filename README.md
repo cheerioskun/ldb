@@ -1,8 +1,8 @@
 # LDB
 
-Tail-latency debugger: a small LLVM backend patch, an application runtime, and
-offline analysis tools. LLVM is an upstream submodule; our compiler changes
-are ordinary patch files versioned alongside the runtime and tests.
+LDB is a tail-latency debugger with LLVM instrumentation, an application runtime
+and offline analysis tools. The compiler patches live alongside the runtime
+and tests.
 
 `llvm-14` is the tested LLVM 14 reference, including `ARCH_GET_FS` support for
 older x86-64 CPUs and two runtime fixes exposed by the behavior suite. Its three
@@ -18,12 +18,13 @@ were uploaded. See [the example and interpretation](docs/llvm23-example-e2e.md).
 ## Layout
 
 ```text
-third_party/llvm/     upstream LLVM submodule, pinned to an unmodified commit
+third_party/llvm/     upstream LLVM submodule for compiler development
 patches/llvm/         compiler patches and their application order (series)
 runtime/             libldb.a and the libshim.so preload library
 analysis/            original event decoding and timeline scripts
 analysis/exporter/   standalone Go converter for Perfetto timelines and tail selection
-apps/, web/          original example/application recipes and dashboard
+apps/bench/          benchmark compiled with the generated Clang
+web/                 original dashboard
 scripts/             prepare, build, export, and verify commands
 .githooks/           automatic patch export and commit validation
 tests/tooling/       tests for repository preparation and hook behavior
@@ -31,53 +32,48 @@ tests/behavior/      three compiler/runtime behavior contracts
 docs/                development workflow and baseline provenance
 ```
 
-## Prepare and build
+## Build and test on Linux
 
-Development/build targets: Linux x86-64 and little-endian Linux AArch64. Setup
-and Git-tooling tests also work on macOS; the LDB runtime uses Linux facilities.
-The x86-64 build is:
+Use [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel` on Linux
+x86-64 or AArch64. The tests need Python 3.10+ and host build tools
+(`build-essential` and `file` on Ubuntu). From a plain checkout run
 
 ```sh
-git clone https://github.com/cheerioskun/ldb.git
-cd ldb
-git switch main
-make setup
-make                     # builds the required LLVM tools, then the runtime
+bazel build //:compiler  # optional, tools only
+bazel test //...        # builds the compiler and runs all three contracts
+bazel run //apps/bench  # compile and run the example
+```
+
+[Hermetic LLVM](https://github.com/hermeticbuild/hermetic-llvm) builds LLVM
+23.1.6 with its own patches followed by `patches/llvm/series`. No submodule
+checkout or Git hooks are needed. The first build is large. Use `--jobs=2`
+on memory-constrained machines.
+
+Find Clang and llvm-symbolizer in `bazel-bin/compiler/bin/`. The
+[`//:behavior` test](tests/README.md) builds a private runtime and checks
+frame publication, ABI compatibility and event capture on each run.
+
+The [benchmark](apps/bench/bench.cc) runs on the native Linux host. It prints
+the nesting depth, total microseconds and mean microseconds per call. The
+lightweight test hooks print `HOOKS init=1 exit=1` when the generated Clang
+instruments the program. The example does not collect a trace.
+
+## Develop LLVM
+
+Use the submodule for compiler edits. Bazel sees only exported patches.
+The existing build needs Git, CMake 3.20+, Ninja, Python and a C/C++ toolchain.
+
+```sh
+make setup              # prepare LLVM and install the Git hooks
+make                    # x86-64
 make test-behavior
 ```
 
-Need Git, Python 3.10+, CMake 3.20+, Ninja, and a host C/C++ compiler with its
-C++ development library (Ubuntu: `build-essential`). A full
-compiler build is substantial. `LDB_BUILD_JOBS=2` is the conservative default;
-raise it explicitly if the machine has sufficient memory. Only the X86 target
-is built by default, with one link job at a time. On Linux AArch64, select its
-backend explicitly, then build the runtime and run the same tests:
+On AArch64, replace `make` with `./scripts/build-llvm.sh -DLLVM_TARGETS_TO_BUILD=AArch64`
+and `make -C runtime`. The script accepts CMake options and defaults to two
+compile jobs (`LDB_BUILD_JOBS`) and one link job. Tools go in `build/llvm`.
 
-```sh
-./scripts/build-llvm.sh -DLLVM_TARGETS_TO_BUILD=AArch64
-make -C runtime
-make test-behavior
-```
-
-Setup initializes the upstream submodule, selects the LLVM/Clang/CMake source
-directories and upstream `third-party`/`libc` dependencies, applies our patches, and
-installs the project hooks. Re-running
-it preserves local development edits. Build outputs stay under `build/llvm`.
-
-Pass additional CMake settings through `scripts/build-llvm.sh`, for example
-`CC=clang CXX=clang++ ./scripts/build-llvm.sh -DLLVM_USE_LINKER=lld`.
-
-Run the small example after building:
-
-```sh
-make -C apps/helloworld
-cd apps/helloworld
-LD_PRELOAD=../../runtime/libshim.so ./hello
-```
-
-Most application recipes in `apps/` are inherited research workloads requiring
-their own dependencies/path settings. `apps/demo` additionally requires libc++.
-See [provenance](docs/provenance.md) for the exact imported source.
+## Analyze a capture
 
 Convert a closed tagged capture to a Perfetto timeline without a collector:
 
@@ -106,7 +102,7 @@ cd ../..
 # Stage whichever parent-project changes belong in this commit.
 git add runtime tests
 git commit -m "Describe the LDB change"
-git push origin main
+git push -u origin HEAD
 ```
 
 The parent pre-commit hook checks/re-exports the compiler patches. Do not stage
@@ -127,7 +123,7 @@ toolchain updates.
 ```sh
 make test-tooling          # small real-Git fixtures; no LLVM download/build
 make check-patches         # replay staged patches in an isolated temporary index
-make test-behavior         # requires the built compiler/runtime; supported Linux target
+bazel test //...           # build and run the Linux behavior suite
 ```
 
 All three LLVM 14 behavior contracts pass on the Emulab and CloudLab Linux x86-64
