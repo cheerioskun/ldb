@@ -1,6 +1,6 @@
 # LLVM 23 example → LDB data → SigNoz
 
-On November 29, 2026, the unchanged `apps/demo/demo.cc` compiled with our
+On November 29, 2026, the unchanged [`apps/demo/demo.cc`](https://github.com/cheerioskun/ldb/blob/f4f169f8c1088cc1e49fcbb0865a89b15ed016da/apps/demo/demo.cc) compiled with our
 LLVM 23 x86-64 compiler, ran successfully, and produced a readable native capture.
 The existing mahoraga Go exporter converted eight selected requests into
 21 spans across eight traces. One send to a fresh local SigNoz backend succeeded;

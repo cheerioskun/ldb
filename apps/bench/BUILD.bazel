@@ -1,0 +1,20 @@
+genrule(
+    name = "bench",
+    srcs = [
+        "bench.cc",
+        "//:compiler",
+        "//:tests/behavior/hooks.c",
+        "//:tests/behavior/test_arch.h",
+    ],
+    outs = ["bench.bin"],
+    cmd = """
+        trap 'rm -f "$@.o"' EXIT
+        $(location //:compiler)/bin/clang -O3 -g -fno-pie -fno-omit-frame-pointer \
+            -mno-omit-leaf-frame-pointer -fno-optimize-sibling-calls \
+            -c $(location bench.cc) -o $@.o
+        cc -pthread -no-pie $@.o $(location //:tests/behavior/hooks.c) -o $@
+    """,
+    executable = True,
+    # Run the generated native compiler and use the host's headers and linker.
+    tags = ["no-remote"],
+)

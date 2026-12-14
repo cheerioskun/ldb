@@ -23,7 +23,8 @@ patches/llvm/         compiler patches and their application order (series)
 runtime/             libldb.a and the libshim.so preload library
 analysis/            original event decoding and timeline scripts
 analysis/exporter/   standalone Go converter for Perfetto timelines and tail selection
-apps/, web/          original example/application recipes and dashboard
+apps/bench/          benchmark compiled with the generated Clang
+web/                 original dashboard
 scripts/             prepare, build, export, and verify commands
 .githooks/           automatic patch export and commit validation
 tests/tooling/       tests for repository preparation and hook behavior
@@ -40,6 +41,7 @@ x86-64 or AArch64. The tests need Python 3.10+ and host build tools
 ```sh
 bazel build //:compiler  # optional, tools only
 bazel test //...        # builds the compiler and runs all three contracts
+bazel run //apps/bench  # compile and run the example
 ```
 
 [Hermetic LLVM](https://github.com/hermeticbuild/hermetic-llvm) builds LLVM
@@ -51,7 +53,12 @@ Find Clang and llvm-symbolizer in `bazel-bin/compiler/bin/`. The
 [`//:behavior` test](tests/README.md) builds a private runtime and checks
 frame publication, ABI compatibility and event capture on each run.
 
-## Develop LLVM or build the example
+The [benchmark](apps/bench/bench.cc) runs on the native Linux host. It prints
+the nesting depth, total microseconds and mean microseconds per call. The
+lightweight test hooks print `HOOKS init=1 exit=1` when the generated Clang
+instruments the program. The example does not collect a trace.
+
+## Develop LLVM
 
 Use the submodule for compiler edits. Bazel sees only exported patches.
 The existing build needs Git, CMake 3.20+, Ninja, Python and a C/C++ toolchain.
@@ -66,17 +73,7 @@ On AArch64, replace `make` with `./scripts/build-llvm.sh -DLLVM_TARGETS_TO_BUILD
 and `make -C runtime`. The script accepts CMake options and defaults to two
 compile jobs (`LDB_BUILD_JOBS`) and one link job. Tools go in `build/llvm`.
 
-Run the small example after building:
-
-```sh
-make -C apps/helloworld
-cd apps/helloworld
-LD_PRELOAD=../../runtime/libshim.so ./hello
-```
-
-Most application recipes in `apps/` are inherited research workloads requiring
-their own dependencies/path settings. `apps/demo` additionally requires libc++.
-See [provenance](docs/provenance.md) for the exact imported source.
+## Analyze a capture
 
 Convert a closed tagged capture to a Perfetto timeline without a collector:
 

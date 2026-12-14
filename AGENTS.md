@@ -3,6 +3,7 @@
 - For a normal Linux build, run `bazel build //:compiler`. Run
   `bazel test //...` to build and test in one step. No submodule setup is
   needed. See [README.md](README.md#build-and-test-on-linux) for prerequisites.
+- Run `bazel run //apps/bench` for a native example with the generated Clang.
 - Bazel reads `patches/llvm/series`. For LLVM edits, run `make setup` first,
   then commit inside `third_party/llvm` so the hooks export the patches.
   Keep the submodule pinned to unmodified upstream LLVM. Never stage its

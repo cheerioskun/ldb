@@ -3,7 +3,7 @@
 This integration uses Redis 7.2.4 built with our LLVM 23 x86-64 compiler and the
 standalone [Go exporter](../analysis/exporter/README.md). Redis source is pinned
 at `d2c8a4b91e8c0e6aefd1f5bc0bf582cddbe046b7`. The application patch, successful
-build recipe and bounded load script are under [apps/redis](../apps/redis/).
+build recipe and bounded load script are under [apps/redis](https://github.com/cheerioskun/ldb/tree/f4f169f8c1088cc1e49fcbb0865a89b15ed016da/apps/redis).
 No LLVM or runtime changes were required for this integration.
 
 The run directory is

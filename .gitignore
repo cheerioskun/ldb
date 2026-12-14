@@ -6,9 +6,4 @@ __pycache__/
 /runtime/*.o
 /runtime/*.a
 /runtime/*.so
-/apps/**/ldb.data*
-/apps/**/maps.data
-/apps/demo/demo
-/apps/demo/snapshot.txt
-/apps/helloworld/hello
 /bazel-*

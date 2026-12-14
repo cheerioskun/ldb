@@ -16,6 +16,12 @@ copy_to_directory(
         "clang/lib/Headers": "lib/clang/%s/include" % LLVM_VERSION_MAJOR,
         "llvm/llvm-symbolizer": "bin/llvm-symbolizer",
     },
+    visibility = ["//apps/bench:__pkg__"],
+)
+
+exports_files(
+    ["tests/behavior/hooks.c", "tests/behavior/test_arch.h"],
+    visibility = ["//apps/bench:__pkg__"],
 )
 
 sh_test(
